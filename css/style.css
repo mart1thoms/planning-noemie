@@ -37,7 +37,7 @@ nav button.on{color:var(--b700);background:var(--b50)}nav button.on span{filter:
 .btn.alt{background:var(--b50);color:var(--b700);box-shadow:none;border:1.5px solid var(--b200);margin-top:8px}
 .btn.small{width:auto;min-height:38px;padding:8px 14px;font-size:14px}.btn.full{margin-top:14px}
 .btn:active{transform:scale(.98)}
-.link{border:0;background:none;color:var(--b700);font-weight:600;padding:6px;cursor:pointer;font-size:14px}.link.bad{color:var(--bad)}
+.link{border:0;background:none;color:var(--b700);font-weight:600;padding:6px;cursor:pointer;font-size:14px;text-decoration:none;white-space:nowrap;font-family:inherit}.link.bad{color:var(--bad)}
 .icon{border:1.5px solid var(--line);background:#fff;border-radius:12px;width:44px;height:44px;font-size:22px;color:var(--b700);cursor:pointer}
 
 /* connexion */
@@ -78,7 +78,7 @@ nav button.on{color:var(--b700);background:var(--b50)}nav button.on span{filter:
 /* cartes RDV */
 .bk{display:flex;justify-content:space-between;gap:10px;padding:12px;margin-top:8px;border-radius:14px;background:var(--b50);border-left:6px solid var(--c)}
 .bkmain{display:grid;gap:2px;min-width:0}.bkmain span{color:var(--mute);font-size:14px;text-transform:capitalize}.bkmain em{font-size:13px;color:var(--mute)}
-.bkside{display:grid;gap:6px;justify-items:end;align-content:space-between}
+.bkside{display:grid;gap:2px;justify-items:end;align-content:start}
 .st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;white-space:nowrap}
 .st.pending{background:#fef3c7;color:var(--warn)}.st.confirmed{background:#d1fae5;color:var(--ok)}.st.declined,.st.cancelled{background:#fee2e2;color:var(--bad)}
 
