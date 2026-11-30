@@ -177,7 +177,7 @@ function openSheet(day, start, end) {
 const bookingCard = (b, actions) => `<div class="bk" style="--c:${esc(b.kind === 'block' ? '#0b1f4d' : b.color || PALETTE[0])}">
   <div class="bkmain"><b>${esc(b.kind === 'block' ? b.title || 'Indisponible' : (S.isAdmin ? b.name + ' · ' : '') + (b.title || 'RDV'))}</b>
     <span>${esc(fmtRange(b))}</span>${b.note ? `<em>« ${esc(b.note)} »</em>` : ''}</div>
-  <div class="bkside"><span class="st ${b.status}">${STATUS[b.status]}</span>${actions || ''}</div></div>`;
+  <div class="bkside"><span class="st ${b.status}">${STATUS[b.status]}</span>${actions || ''}${isActive(b) && b.end_at >= new Date().toISOString() ? `<button class="link" data-a="ics" data-v="${b.id}">📆 Ajouter à mon calendrier</button>` : ''}</div></div>`;
 
 function requestsView() {
   const now = new Date().toISOString(), list = S.bookings;
@@ -229,6 +229,8 @@ function accountView() {
     ${url ? `<p class="mute">Ajoute tes RDV à l’app Calendrier de ton iPhone en un geste. Ils se mettent ensuite à jour tout seuls.</p>
       <a class="btn" href="${esc(web)}">📲 S’abonner dans Calendrier</a>
       <button class="btn alt" data-a="copy" data-v="${esc(web)}">Copier le lien d’abonnement</button>
+      <button class="btn alt" data-a="icsall">📥 Importer tous mes RDV dans Calendrier (copie unique)</button>
+      <p class="mute small">L’import est une copie à un instant donné : il ne se met pas à jour tout seul. Refais-le après un changement.</p>
       <p class="mute small">Si rien ne s’ouvre : copie le lien, ouvre <b>Safari</b>, colle-le dans la barre d’adresse et valide, puis touche « S’abonner ». Ne partage pas ce lien : il est personnel.</p>`
       : '<p class="mute">Disponible une fois l’appli connectée à Supabase (voir README).</p>'}</section>
   ${S.isAdmin ? `<section class="card"><h2>🔔 Notifications</h2><p class="mute">Reçois une notif à chaque nouvelle demande. Sur iPhone : ajoute d’abord le site à l’écran d’accueil (Partager › Sur l’écran d’accueil).</p>
@@ -248,7 +250,33 @@ const run = async (fn, ok) => {
 };
 const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); return Uint8Array.from(atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)); };
 
+const icsEsc = (t) => String(t ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsDate = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+function downloadIcs(list, filename) {
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Planning Noemie//FR', 'CALSCALE:GREGORIAN'];
+  for (const b of list) {
+    const label = b.kind === 'block' ? b.title || 'Indisponible' : (S.isAdmin ? `${b.name} · ` : 'Noémie · ') + (b.title || 'RDV');
+    L.push('BEGIN:VEVENT', `UID:${b.id}@planning-noemie`, `DTSTAMP:${icsDate(new Date().toISOString())}`,
+      `DTSTART:${icsDate(b.start_at)}`, `DTEND:${icsDate(b.end_at)}`,
+      `SUMMARY:${icsEsc((b.status === 'pending' ? '⏳ À valider · ' : '') + label)}`,
+      `STATUS:${b.status === 'pending' ? 'TENTATIVE' : 'CONFIRMED'}`);
+    if (b.note) L.push(`DESCRIPTION:${icsEsc(b.note)}`);
+    L.push('END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  const blob = new Blob([L.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
 const actions = {
+  ics: (v) => { const b = S.bookings.find((x) => x.id === v); if (b) downloadIcs([b], 'rdv.ics'); },
+  icsall: () => {
+    const list = S.bookings.filter((b) => isActive(b) && b.end_at >= new Date().toISOString());
+    if (!list.length) return toast('Aucun RDV à venir à importer.', true);
+    downloadIcs(list, 'planning.ics');
+  },
   tab: (v) => { S.tab = v; render(); scrollTo(0, 0); },
   nav: (v) => { S.weekOffset = v === '0' ? 0 : S.weekOffset + Number(v); render(); },
   sel: (v) => { S.sel = v; render(); },
