@@ -1,6 +1,7 @@
 // Notifications déclenchées par un Database Webhook sur la table `bookings` (INSERT et UPDATE) :
 //  - notification push sur téléphone (admins : nouvelle demande ; invité·e : demande acceptée/refusée)
 //  - email à Noémie (admins) pour chaque NOUVELLE demande, avec boutons Accepter / Refuser
+//  - email à la personne qui a demandé le créneau quand il est ACCEPTÉ ou REFUSÉ
 // Déployer avec :  supabase functions deploy notify --no-verify-jwt
 // Secrets : WEBHOOK_SECRET, SITE_URL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT,
 //           RESEND_API_KEY, MAIL_FROM (ex. « Planning de Noémie <planning@ton-domaine.fr> »), REVIEW_SECRET
@@ -60,7 +61,7 @@ async function sendPush(userIds: string[], title: string, body: string) {
 
 /* ---------- email « nouvelle demande » ---------- */
 type Booking = { id: string; user_id: string; title: string | null; emoji: string | null; note: string | null; place_kind: string | null; location: string | null; start_at: string; end_at: string };
-type Owner = { full_name: string; emoji: string | null; address: string | null };
+type Owner = { full_name: string; emoji: string | null; address: string | null; email?: string | null };
 
 async function placeText(b: Booking, owner: Owner): Promise<string> {
   if (b.place_kind === "noemie") return "🏠 Chez Noémie";
@@ -107,9 +108,93 @@ function requestEmail(b: Booking, owner: Owner, place: string, acceptUrl: string
 </td></tr></table></body></html>`;
 }
 
-async function emailRequest(b: Booking, owner: Owner) {
+async function resendSend(to: string, subject: string, html: string, text: string) {
   const key = Deno.env.get("RESEND_API_KEY");
-  if (!key) return [{ skipped: "RESEND_API_KEY manquant" }];
+  if (!key) return { skipped: "RESEND_API_KEY manquant" };
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, html, text }),
+  });
+  const body = (await r.text()).slice(0, 200);
+  if (!r.ok) console.error("resend", r.status, body);
+  return { to: to.replace(/(.).*(@.*)/, "$1***$2"), status: r.status, body };
+}
+
+/* ---------- email « ta demande est acceptée / refusée » ---------- */
+const row = (icon: string, label: string, value: string) =>
+  `<tr><td style="padding:7px 0;width:34px;font-size:20px;vertical-align:top;">${icon}</td><td style="padding:7px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#6b7aa0;vertical-align:top;">${label}<br><span style="font-size:16px;color:#10224a;font-weight:bold;">${value}</span></td></tr>`;
+
+function layout(title: string, pre: string, inner: string, foot: string) {
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background-color:#eaf2ff;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eaf2ff;">${esc(pre)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eaf2ff;"><tr><td align="center" style="padding:28px 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+<tr><td align="center" bgcolor="#1d4ed8" style="background-color:#1d4ed8;background-image:linear-gradient(135deg,#0b1f4d 0%,#1d4ed8 65%,#3b82f6 100%);border-radius:22px 22px 0 0;padding:28px 24px 24px;">
+  <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;letter-spacing:2px;color:#bfdbfe;">✦ PLANNING DE NOÉMIE</p>
+  <h1 style="margin:8px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:1.2;color:#ffffff;">${title}</h1>
+</td></tr>
+<tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:28px 28px 8px;font-family:Arial,Helvetica,sans-serif;color:#10224a;">${inner}</td></tr>
+<tr><td bgcolor="#ffffff" style="background-color:#ffffff;border-radius:0 0 22px 22px;padding:0 28px 24px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #dbe5f5;"><tr><td style="padding-top:16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#8391b3;">${foot}</td></tr></table>
+</td></tr></table></td></tr></table></body></html>`;
+}
+
+const gcalLink = (b: Booking, text: string, location: string) =>
+  "https://calendar.google.com/calendar/render?" + new URLSearchParams({
+    action: "TEMPLATE", text,
+    dates: `${new Date(b.start_at).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}/${new Date(b.end_at).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`,
+    details: `Planning de Noémie : ${SITE}/`, ...(location ? { location } : {}),
+  });
+
+function placeForGuest(b: Booking): string {
+  if (b.place_kind === "noemie") return b.location ? `Chez Noémie — ${b.location}` : "Chez Noémie";
+  if (b.place_kind === "friend") return b.location ? `Chez toi — ${b.location}` : "Chez toi";
+  if (b.place_kind === "custom") return b.location ?? "";
+  return "";
+}
+
+function decisionEmail(accepted: boolean, b: Booking, owner: Owner) {
+  const first = owner.full_name.split(" ")[0];
+  const what = `${b.emoji ? b.emoji + " " : ""}${b.title || "RDV"}`;
+  const place = placeForGuest(b);
+  const details = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0f7ff;border-radius:16px;"><tr><td style="padding:12px 18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      ${row("✨", "Pour", esc(what))}
+      ${row("📅", "Quand", `${esc(day(b.start_at))}<br>${esc(hour(b.start_at))} → ${esc(hour(b.end_at))} · ${esc(dur(b))}`)}
+      ${accepted && place ? row("📍", "Où", esc(place)) : ""}
+    </table></td></tr></table>`;
+  if (accepted) {
+    const link = gcalLink(b, `${b.emoji ? b.emoji + " " : "📅 "}${b.title || "RDV"} avec Noémie`, b.location ?? "");
+    return layout("✅ C’est confirmé !", `Noémie a accepté ta demande : ${when(b)}.`,
+      `<h2 style="margin:0 0 10px;font-size:22px;line-height:1.3;color:#10224a;">Super nouvelle ${esc(first)} 🎉</h2>
+       <p style="margin:0 0 18px;font-size:16px;line-height:1.6;color:#33456b;"><b style="color:#1d4ed8;">Noémie</b> a accepté ta demande. On se voit :</p>
+       ${details}
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px;"><tr><td align="center"><a href="${link}" target="_blank" style="display:inline-block;background-color:#1d4ed8;background-image:linear-gradient(135deg,#1d4ed8,#3b82f6);color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;text-decoration:none;padding:14px 28px;border-radius:14px;">📆 Ajouter à mon agenda</a></td></tr></table>
+       <p style="margin:16px 0 6px;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:14px;"><a href="${SITE}/" style="color:#2563eb;">Voir mes RDV</a></p>`,
+      "Un empêchement ? Préviens Noémie, ou annule le RDV depuis ton espace.");
+  }
+  return layout("Ta demande", "Noémie n’a pas pu accepter ce créneau.",
+    `<h2 style="margin:0 0 10px;font-size:22px;line-height:1.3;color:#10224a;">Coucou ${esc(first)} 👋</h2>
+     <p style="margin:0 0 18px;font-size:16px;line-height:1.6;color:#33456b;">Noémie n’a malheureusement <b>pas pu accepter</b> ce créneau :</p>
+     ${details}
+     <p style="margin:18px 0 0;font-size:16px;line-height:1.6;color:#33456b;">Pas de souci, tu peux lui proposer un autre moment 😊</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;"><tr><td align="center"><a href="${SITE}/" target="_blank" style="display:inline-block;background-color:#1d4ed8;background-image:linear-gradient(135deg,#1d4ed8,#3b82f6);color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;text-decoration:none;padding:14px 28px;border-radius:14px;">Choisir un autre créneau</a></td></tr></table><div style="height:20px;line-height:20px;">&nbsp;</div>`,
+    "Tu reçois cet email parce que tu as demandé un créneau dans le planning de Noémie.");
+}
+
+async function emailDecision(accepted: boolean, b: Booking, owner: Owner, to: string | null) {
+  if (!to) return { skipped: "pas d’adresse email" };
+  const subject = accepted
+    ? `✅ C’est confirmé ! ${b.emoji ? b.emoji + " " : ""}${b.title || "RDV"} · ${day(b.start_at)}, ${hour(b.start_at)}`
+    : "Ta demande de créneau n’a pas pu être acceptée";
+  const text = accepted
+    ? `Noémie a accepté ta demande : ${b.title || "RDV"}\n${when(b)} (${dur(b)})\n${placeForGuest(b) ? placeForGuest(b) + "\n" : ""}\nPlanning : ${SITE}/`
+    : `Noémie n'a pas pu accepter le créneau du ${when(b)}. Tu peux lui en proposer un autre : ${SITE}/`;
+  return resendSend(to, subject, decisionEmail(accepted, b, owner), text);
+}
+
+async function emailRequest(b: Booking, owner: Owner) {
   const { data: admins } = await sb.from("profiles").select("email").eq("role", "admin");
   const to = [...new Set((admins ?? []).map((a) => a.email).filter(Boolean))] as string[];
   const t = await reviewToken(b.id);
@@ -120,16 +205,7 @@ async function emailRequest(b: Booking, owner: Owner) {
   const subject = `🔔 ${owner.emoji ? owner.emoji + " " : ""}${owner.full_name} demande un créneau · ${day(b.start_at)}, ${hour(b.start_at)}`;
   const text = `${owner.full_name} demande un créneau : ${b.title || "RDV"}\n${when(b)} (${dur(b)})\n${place ? place + "\n" : ""}${b.note ? "« " + b.note + " »\n" : ""}\nAccepter : ${acceptUrl}\nRefuser : ${declineUrl}\nPlanning : ${SITE}/`;
   const results = [];
-  for (const addr of to) {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: MAIL_FROM, to: [addr], subject, html, text }),
-    });
-    const body = (await r.text()).slice(0, 200);
-    if (!r.ok) console.error("resend", r.status, body);
-    results.push({ to: addr.replace(/(.).*(@.*)/, "$1***$2"), status: r.status, body });
-  }
+  for (const addr of to) results.push(await resendSend(addr, subject, html, text));
   return results;
 }
 
@@ -140,9 +216,9 @@ Deno.serve(async (req) => {
   const { type, record: b, old_record: old } = await req.json();
   if (!b || b.kind !== "booking") return new Response("ignoré");
 
-  const { data: owner } = await sb.from("profiles").select("full_name, emoji, address").eq("id", b.user_id).single();
+  const { data: owner } = await sb.from("profiles").select("full_name, emoji, address, email").eq("id", b.user_id).single();
   const { data: admins } = await sb.from("profiles").select("id").eq("role", "admin");
-  const who = owner ?? { full_name: "Quelqu’un", emoji: null, address: null };
+  const who = owner ?? { full_name: "Quelqu’un", emoji: null, address: null, email: null };
   let mail: unknown = null;
 
   if (type === "INSERT" && b.status === "pending") {
@@ -153,6 +229,7 @@ Deno.serve(async (req) => {
   } else if (type === "UPDATE" && old?.status === "pending" && ["confirmed", "declined"].includes(b.status)) {
     const ok = b.status === "confirmed";
     await sendPush([b.user_id], ok ? "Créneau confirmé ✅" : "Créneau refusé", when(b));
+    try { mail = await emailDecision(ok, b, who, who.email ?? null); } catch (e) { console.error("email", e); mail = String(e); }
   }
   return new Response(JSON.stringify({ ok: true, mail }), { headers: { "Content-Type": "application/json" } });
 });
