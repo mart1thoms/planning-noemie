@@ -20,8 +20,25 @@ function fold(line: string) {
   return out.join(crlf + " ");
 }
 
+const baseHeaders = {
+  "Content-Type": "text/calendar; charset=utf-8",
+  "Content-Disposition": 'inline; filename="planning.ics"',
+  "Cache-Control": "private, max-age=0, must-revalidate",
+  "Access-Control-Allow-Origin": "*",
+};
+
 Deno.serve(async (req) => {
-  const token = new URL(req.url).searchParams.get("token") ?? "";
+  // iOS « sonde » l'URL avec d'autres méthodes (OPTIONS, PROPFIND…) : on ne répond au calendrier que pour GET/HEAD.
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: { Allow: "GET, HEAD, OPTIONS", "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS", "Access-Control-Allow-Headers": "*" } });
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return new Response("Méthode non autorisée", { status: 405, headers: { Allow: "GET, HEAD, OPTIONS" } });
+  }
+  // Le token peut être dans le chemin (…/ical/<token>.ics, recommandé pour iOS) ou en paramètre (?token=…)
+  const url = new URL(req.url);
+  const fromPath = url.pathname.match(/([0-9a-f-]{36})(?:\.ics)?\/?$/i)?.[1];
+  const token = fromPath ?? url.searchParams.get("token") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(token)) return new Response("Introuvable", { status: 404 });
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -65,7 +82,11 @@ Deno.serve(async (req) => {
   }
   lines.push("END:VCALENDAR");
 
-  return new Response(lines.map(fold).join(crlf) + crlf, {
-    headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-cache" },
-  });
+  const body = lines.map(fold).join(crlf) + crlf;
+  const bytes = new TextEncoder().encode(body);
+  const hash = await crypto.subtle.digest("SHA-1", bytes);
+  const etag = `"${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("")}"`;
+  const headers = { ...baseHeaders, ETag: etag, "Content-Length": String(bytes.length) };
+  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+  return new Response(req.method === "HEAD" ? null : bytes, { headers });
 });

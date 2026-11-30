@@ -21,7 +21,7 @@ async function supaApi() {
   return {
     demo: false,
     needsPassword: hashType === 'invite' || hashType === 'recovery',
-    icalUrl: (p) => `${cfg.SUPABASE_URL}/functions/v1/ical?token=${p.ical_token}`,
+    icalUrl: (p) => `${cfg.SUPABASE_URL}/functions/v1/ical/${p.ical_token}.ics`,
     onAuth: (cb) => sb.auth.onAuthStateChange((ev) => cb(ev)),
     async getSession() { const { data } = await sb.auth.getSession(); uid = data.session?.user.id ?? null; return !!data.session; },
     async signIn(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); fail(error); await this.getSession(); },
