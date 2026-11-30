@@ -226,10 +226,10 @@ function accountView() {
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   return `<section class="card"><h2>${esc(S.profile.full_name)}</h2><p class="mute">${esc(S.profile.email || '')}</p></section>
   <section class="card"><h2>📆 Agenda Apple</h2>
-    ${url ? `<p class="mute">Abonne ton iPhone une seule fois : tes RDV apparaissent dans l’app Calendrier et se mettent à jour tout seuls.</p>
-      <a class="btn" href="${esc(web)}">S’abonner dans Calendrier</a>
-      <button class="btn alt" data-a="copy" data-v="${esc(url)}">Copier le lien</button>
-      <p class="mute small">Ou : Réglages › Calendrier › Comptes › Ajouter un compte › Autre › Ajouter un calendrier avec abonnement. Ne partage pas ce lien.</p>`
+    ${url ? `<p class="mute">Ajoute tes RDV à l’app Calendrier de ton iPhone en un geste. Ils se mettent ensuite à jour tout seuls.</p>
+      <a class="btn" href="${esc(web)}">📲 S’abonner dans Calendrier</a>
+      <button class="btn alt" data-a="copy" data-v="${esc(web)}">Copier le lien d’abonnement</button>
+      <p class="mute small">Si rien ne s’ouvre : copie le lien, ouvre <b>Safari</b>, colle-le dans la barre d’adresse et valide, puis touche « S’abonner ». Ne partage pas ce lien : il est personnel.</p>`
       : '<p class="mute">Disponible une fois l’appli connectée à Supabase (voir README).</p>'}</section>
   ${S.isAdmin ? `<section class="card"><h2>🔔 Notifications</h2><p class="mute">Reçois une notif à chaque nouvelle demande. Sur iPhone : ajoute d’abord le site à l’écran d’accueil (Partager › Sur l’écran d’accueil).</p>
     ${pushOk ? '<button class="btn" data-a="push">Activer les notifications</button>' : '<p class="mute">Non supporté par ce navigateur.</p>'}</section>` : ''}
