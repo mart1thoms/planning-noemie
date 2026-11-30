@@ -147,3 +147,13 @@ body.noscroll{overflow:hidden}
 /* la page ne doit jamais dépasser la largeur de l'écran */
 main{grid-template-columns:minmax(0,1fr)}.card,.friend,.grow{min-width:0}.friend .grow{overflow:hidden}
 html,body{max-width:100%;overflow-x:hidden}
+
+/* lieux & sélecteur d'adresse */
+.loc{font-size:13px;color:var(--ink)!important;text-transform:none!important;line-height:1.35}.loc a{color:var(--b700);word-break:break-word}.loc em{color:var(--mute)}
+.hint{background:#fffbeb;border:1.5px solid #fde68a;color:#92400e;border-radius:12px;padding:8px 12px;font-size:14px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.addrbtn{display:block;width:100%;text-align:left;border:1.5px dashed var(--b300);background:var(--b50);color:var(--b800);border-radius:12px;padding:12px;font-weight:600;cursor:pointer;margin-top:6px;line-height:1.35}
+.overlay.picker{z-index:60}.pq{font-size:16px}.plist{display:grid;gap:6px}.plist:empty{display:none}
+.pitem{text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;line-height:1.3}.pitem:active{background:var(--b50)}
+.pmap{height:260px;min-height:200px;border-radius:14px;overflow:hidden;border:1px solid var(--line);flex:none;z-index:0}
+.friend .addr{margin-top:2px}.friend .addr .link{padding:0 4px;font-size:13px}
+.picker .btn.small{white-space:nowrap;flex:none}.picker .row{flex-wrap:wrap}

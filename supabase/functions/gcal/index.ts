@@ -69,11 +69,16 @@ async function accessToken(uid: string): Promise<string | null> {
 const evId = (bookingId: string) => bookingId.replace(/-/g, ""); // hex : accepté par Google (a-v, 0-9)
 const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
-type Booking = { id: string; user_id: string; kind: string; title: string | null; note: string | null; emoji: string | null; start_at: string; end_at: string; status: string };
+type Booking = { id: string; user_id: string; kind: string; title: string | null; note: string | null; emoji: string | null; place_kind: string | null; location: string | null; start_at: string; end_at: string; status: string };
 type Prof = { id: string; role: string; full_name: string };
 type Owner = { full_name: string; emoji: string | null };
 
-/** Titre, description et couleur de l'événement Google. */
+const html = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const mapsUrl = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+const placeLabel = (b: Booking, owner: Owner, forAdmin: boolean) =>
+  b.place_kind === "noemie" ? "Chez Noémie" : b.place_kind === "friend" ? (forAdmin ? `Chez ${owner.full_name}` : "Chez moi") : b.place_kind === "custom" ? "Adresse" : "";
+
+/** Titre, description (HTML : liens cliquables), lieu et couleur de l'événement Google. */
 function eventBody(b: Booking, owner: Owner, forAdmin: boolean) {
   const pending = b.status === "pending";
   const pe = owner.emoji ? `${owner.emoji} ` : "";
@@ -83,13 +88,16 @@ function eventBody(b: Booking, owner: Owner, forAdmin: boolean) {
     : forAdmin ? `${pe}${owner.full_name} · ${be}${title}`
     : `${be || "📅 "}${title} avec Noémie`;
   const lines: string[] = [];
-  if (b.kind !== "block") lines.push(`👤 ${forAdmin ? owner.full_name : "Noémie"}`);
+  if (b.kind !== "block") lines.push(`👤 ${html(forAdmin ? owner.full_name : "Noémie")}`);
   lines.push(pending ? "⏳ En attente de validation" : b.kind === "block" ? "⛔ Indisponible" : "✅ Confirmé");
-  if (b.note) lines.push(`📝 ${b.note}`);
-  if (SITE) lines.push(`🔗 ${SITE}`);
+  const place = b.kind === "block" ? "" : placeLabel(b, owner, forAdmin);
+  if (place) lines.push(b.location ? `📍 <b>${html(place)}</b> : <a href="${mapsUrl(b.location)}">${html(b.location)}</a>` : `📍 <b>${html(place)}</b>`);
+  if (b.note) lines.push(`📝 ${html(b.note)}`);
+  if (SITE) lines.push(`🔗 <a href="${SITE}/">Ouvrir le planning</a>`);
   return {
     summary: (pending ? "⏳ " : "") + label,
-    description: lines.join("\n"),
+    description: lines.join("<br>"),
+    ...(b.location && b.kind !== "block" ? { location: b.location } : {}),
     start: { dateTime: b.start_at, timeZone: "Europe/Paris" },
     end: { dateTime: b.end_at, timeZone: "Europe/Paris" },
     status: pending ? "tentative" : "confirmed",

@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   if (!p) return new Response("Introuvable", { status: 404 });
 
   let q = sb.from("bookings")
-    .select("id, kind, title, note, emoji, start_at, end_at, status, updated_at, profiles(full_name, emoji)")
+    .select("id, kind, title, note, emoji, place_kind, location, start_at, end_at, status, updated_at, profiles(full_name, emoji)")
     .in("status", ["pending", "confirmed"])
     .gte("end_at", new Date(Date.now() - 60 * 864e5).toISOString())
     .order("start_at");
@@ -79,7 +79,10 @@ Deno.serve(async (req) => {
       `SUMMARY:${esc(summary)}`,
       `STATUS:${pending ? "TENTATIVE" : "CONFIRMED"}`,
     );
-    if (b.note) lines.push(`DESCRIPTION:${esc(b.note)}`);
+    const place = b.kind === "block" ? "" : b.place_kind === "noemie" ? "Chez Noémie" : b.place_kind === "friend" ? (admin ? `Chez ${who}` : "Chez moi") : b.place_kind === "custom" ? "Adresse" : "";
+    if (b.location && b.kind !== "block") lines.push(`LOCATION:${esc(b.location)}`);
+    const desc = [place ? `📍 ${place}${b.location ? " : " + b.location : ""}` : "", b.note ? `📝 ${b.note}` : ""].filter(Boolean).join("\n");
+    if (desc) lines.push(`DESCRIPTION:${esc(desc)}`);
     if (!pending) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Rappel", "TRIGGER:-PT30M", "END:VALARM");
     lines.push("END:VEVENT");
   }

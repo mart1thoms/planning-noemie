@@ -219,3 +219,47 @@ alter table public.profiles drop constraint if exists profiles_emoji_len;
 alter table public.profiles add constraint profiles_emoji_len check (char_length(emoji) <= 8);
 alter table public.bookings drop constraint if exists bookings_emoji_len;
 alter table public.bookings add constraint bookings_emoji_len check (emoji is null or char_length(emoji) <= 8);
+
+-- ---------- Lieux des RDV ----------
+alter table public.profiles add column if not exists address text not null default '';
+alter table public.profiles drop constraint if exists profiles_address_len;
+alter table public.profiles add constraint profiles_address_len check (char_length(address) <= 300);
+
+create table if not exists public.settings (key text primary key, value text not null default '');
+alter table public.settings enable row level security;
+drop policy if exists "settings: admin" on public.settings;
+create policy "settings: admin" on public.settings for all using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.settings to authenticated;
+grant all on public.settings to service_role;
+
+alter table public.bookings add column if not exists place_kind text;
+alter table public.bookings add column if not exists location text;
+alter table public.bookings drop constraint if exists bookings_place_kind_chk;
+alter table public.bookings add constraint bookings_place_kind_chk check (place_kind is null or place_kind in ('noemie','friend','custom'));
+alter table public.bookings drop constraint if exists bookings_location_len;
+alter table public.bookings add constraint bookings_location_len check (location is null or char_length(location) <= 300);
+
+-- L'adresse de « Chez Noémie » / « Chez le pote » n'est révélée qu'une fois le RDV confirmé
+create or replace function public.resolve_location() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.place_kind = 'noemie' then
+    new.location := case when new.status = 'confirmed' then nullif((select value from public.settings where key = 'noemie_address'), '') end;
+  elsif new.place_kind = 'friend' then
+    new.location := case when new.status = 'confirmed' then nullif((select address from public.profiles where id = new.user_id), '') end;
+  elsif new.place_kind is null and tg_op = 'INSERT' then
+    new.location := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists bookings_location on public.bookings;
+create trigger bookings_location before insert or update on public.bookings
+  for each row execute function public.resolve_location();
+
+-- Chacun peut enregistrer sa propre adresse (sans pouvoir toucher à son rôle)
+create or replace function public.set_my_address(addr text) returns void
+language sql security definer set search_path = public as $$
+  update public.profiles set address = left(coalesce(addr, ''), 300) where id = auth.uid();
+$$;
+revoke all on function public.set_my_address(text) from public, anon;
+grant execute on function public.set_my_address(text) to authenticated;

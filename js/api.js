@@ -31,6 +31,9 @@ async function supaApi() {
     getProfile: () => q(sb.from('profiles').select('*').eq('id', uid).single()),
     listProfiles: () => q(sb.from('profiles').select('*').order('full_name')),
     updateProfile: (id, patch) => q(sb.from('profiles').update(patch).eq('id', id)),
+    setMyAddress: (addr) => q(sb.rpc('set_my_address', { addr })),
+    async getSettings() { const rows = await q(sb.from('settings').select('*')); return Object.fromEntries(rows.map((r) => [r.key, r.value])); },
+    setSetting: (key, value) => q(sb.from('settings').upsert({ key, value })),
     async setEmail(id, email) {
       const { data, error } = await sb.functions.invoke('set-email', { body: { id, email } });
       if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
@@ -86,14 +89,15 @@ function demoApi() {
   const at = (dayOffset, h, m = 0) => atMin(addDays(new Date(), dayOffset), h * 60 + m).toISOString();
   const seed = () => ({
     profiles: [
-      { id: 'noemie', full_name: 'Noémie', email: 'noemie@exemple.fr', role: 'admin', color: COLORS[0], emoji: '🌟', ical_token: 'demo' },
+      { id: 'noemie', full_name: 'Noémie', email: 'noemie@exemple.fr', role: 'admin', color: COLORS[0], emoji: '🌟', address: '', ical_token: 'demo' },
       { id: 'moi', full_name: 'Moi (admin)', email: 'moi@exemple.fr', role: 'admin', color: COLORS[4], emoji: '🧑‍💻', ical_token: 'demo2' },
-      { id: 'lea', full_name: 'Léa', email: 'lea@exemple.fr', role: 'friend', color: COLORS[1], emoji: '🦊', ical_token: 'demo3' },
+      { id: 'lea', full_name: 'Léa', email: 'lea@exemple.fr', role: 'friend', color: COLORS[1], emoji: '🦊', address: '12 Rue Nationale 59800 Lille', ical_token: 'demo3' },
       { id: 'hugo', full_name: 'Hugo', email: 'hugo@exemple.fr', role: 'friend', color: COLORS[2], emoji: '🐻', ical_token: 'demo4' },
       { id: 'camille', full_name: 'Camille', email: 'camille@exemple.fr', role: 'friend', color: COLORS[3], emoji: '🌸', ical_token: 'demo5' },
     ],
     rules: [[1, '14:00', '18:00'], [2, '10:00', '12:00'], [2, '14:00', '19:00'], [3, '09:00', '13:00'], [4, '14:00', '18:00'], [6, '10:00', '16:00']]
       .map(([weekday, start_time, end_time], i) => ({ id: i + 1, weekday, start_time, end_time })),
+    settings: { noemie_address: '1 Place du Général de Gaulle 59000 Lille' },
     exc: [
       { id: 1, day: ymd(addDays(new Date(), 9)), kind: 'closed', start_time: null, end_time: null, note: 'Week-end en famille' },
       { id: 2, day: ymd(addDays(new Date(), 5)), kind: 'open', start_time: '10:00', end_time: '13:00', note: 'Dispo en plus' },
@@ -112,6 +116,11 @@ function demoApi() {
   const me = () => localStorage.getItem('planning-demo-user');
   const prof = (db, id) => db.profiles.find((p) => p.id === id);
   const active = (b) => ['pending', 'confirmed'].includes(b.status);
+  /** Même règle que la base : l'adresse de « Chez Noémie » / « Chez le pote » n'apparaît qu'une fois confirmé. */
+  const resolveLoc = (db, b) => {
+    if (b.place_kind === 'noemie') b.location = b.status === 'confirmed' ? (db.settings || {}).noemie_address || null : null;
+    else if (b.place_kind === 'friend') b.location = b.status === 'confirmed' ? prof(db, b.user_id)?.address || null : null;
+  };
   const overlap = (db, b, ignore) => db.bookings.some((o) => o.id !== ignore && active(o) && o.start_at < b.end_at && o.end_at > b.start_at);
   const bc = new BroadcastChannel('planning-demo');
 
@@ -128,6 +137,9 @@ function demoApi() {
     async getProfile() { return prof(load(), me()); },
     async listProfiles() { return load().profiles; },
     async updateProfile(id, patch) { const db = load(); Object.assign(prof(db, id), patch); save(db); },
+    async setMyAddress(addr) { const db = load(); prof(db, me()).address = addr; save(db); },
+    async getSettings() { return load().settings || {}; },
+    async setSetting(key, value) { const db = load(); db.settings = { ...(db.settings || {}), [key]: value }; save(db); },
     async setEmail(id, email) { const db = load(); prof(db, id).email = email; save(db); },
     async invite(email, full_name) {
       const db = load();
@@ -159,10 +171,10 @@ function demoApi() {
         const w = windowsFor(day, db.rules, db.exc), s = minOf(d), e = minOf(new Date(b.end_at)) || 1440;
         if (!w.some(([ws, we]) => ws <= s && we >= e)) throw new Error('Ce créneau est en dehors des disponibilités.');
       }
-      db.bookings.push({ ...b, id: 'b' + n++ + Date.now() });
+      const nb = { ...b, id: 'b' + n++ + Date.now() }; resolveLoc(db, nb); db.bookings.push(nb);
       save(db); bc.postMessage('x');
     },
-    async setStatus(id, status) { const db = load(); db.bookings.find((b) => b.id === id).status = status; save(db); bc.postMessage('x'); },
+    async setStatus(id, status) { const db = load(); const bk = db.bookings.find((b) => b.id === id); bk.status = status; resolveLoc(db, bk); save(db); bc.postMessage('x'); },
     async savePush() {},
     subscribe(cb) { bc.onmessage = cb; },
     reset() { localStorage.removeItem(KEY); },

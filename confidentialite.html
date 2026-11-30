@@ -20,6 +20,7 @@
     <h2>Les données que nous utilisons</h2>
     <ul>
       <li><b>Compte :</b> prénom, adresse email, mot de passe (stocké chiffré par le service d’authentification, jamais lisible), rôle (admin ou invité·e) et couleur d’affichage.</li>
+      <li><b>Adresse (facultative) :</b> celle que tu enregistres pour qu’un RDV puisse avoir lieu « chez toi », visible uniquement des administrateurs, et seulement pour un RDV confirmé. Les lieux de RDV (adresse choisie sur la carte) sont enregistrés avec la réservation.</li>
       <li><b>Réservations :</b> date, heure, titre et petit mot que tu écris, et leur statut (en attente, confirmé, refusé, annulé).</li>
       <li><b>Notifications (si tu les actives) :</b> un identifiant technique propre à ton navigateur ou téléphone, uniquement pour t’envoyer des notifications.</li>
       <li><b>Google Agenda (si tu le connectes) :</b> voir la section ci-dessous.</li>
@@ -45,7 +46,7 @@
     </ul>
 
     <h2>Prestataires techniques</h2>
-    <p>Pour fonctionner, le site s’appuie sur : <b>Supabase</b> (base de données, authentification et fonctions serveur), <b>GitHub Pages</b> (hébergement des pages du site) et, si tu connectes ton agenda, <b>Google</b>. Ils traitent les données pour notre compte, dans le seul but de faire tourner le service.</p>
+    <p>Pour fonctionner, le site s’appuie sur : <b>Supabase</b> (base de données, authentification et fonctions serveur), <b>GitHub Pages</b> (hébergement des pages du site), <b>Resend</b> (envoi des emails), <b>OpenStreetMap</b> et l’<b>API Adresse (data.gouv.fr)</b> (recherche et carte des adresses : seul le texte que tu tapes ou le point que tu touches leur est transmis) et, si tu connectes ton agenda, <b>Google</b>. Ils traitent les données pour notre compte, dans le seul but de faire tourner le service.</p>
 
     <h2>Combien de temps ?</h2>
     <p>Les données sont conservées tant que ton compte existe. À la suppression du compte, tes données personnelles et réservations sont effacées, ainsi que le jeton Google s’il existe.</p>

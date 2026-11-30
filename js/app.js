@@ -8,7 +8,7 @@ const isActive = (b) => b.status === 'pending' || b.status === 'confirmed';
 
 const S = {
   api: null, profile: null, isAdmin: false, tab: 'planning', weekOffset: 0, sel: ymd(new Date()),
-  rules: [], exc: [], bookings: [], busy: [], profiles: [], sheet: null, mustSetPw: false, loginMode: 'login',
+  rules: [], exc: [], bookings: [], busy: [], profiles: [], settings: {}, sheet: null, mustSetPw: false, loginMode: 'login',
 };
 const app = document.getElementById('app');
 const today = () => new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
@@ -16,12 +16,12 @@ const today = () => new Date(new Date().getFullYear(), new Date().getMonth(), ne
 /* ---------------------------------------------------------------- données */
 async function loadAll() {
   const a = S.api, from = addDays(today(), -14), to = addDays(today(), 150);
-  const [rules, exc, bookings, busy, profiles] = await Promise.all([
+  const [rules, exc, bookings, busy, profiles, settings] = await Promise.all([
     a.listRules(), a.listExceptions(), a.listBookings(from, to),
-    S.isAdmin ? [] : a.listBusy(from, to), S.isAdmin ? a.listProfiles() : [],
+    S.isAdmin ? [] : a.listBusy(from, to), S.isAdmin ? a.listProfiles() : [], S.isAdmin ? a.getSettings() : {},
   ]);
   const mine = new Set(bookings.map((b) => b.id));
-  Object.assign(S, { rules, exc, bookings, busy: busy.filter((b) => !mine.has(b.id)), profiles });
+  Object.assign(S, { rules, exc, bookings, busy: busy.filter((b) => !mine.has(b.id)), profiles, settings });
 }
 let refreshing = false;
 async function refresh() {
@@ -73,6 +73,128 @@ function bkLabel(b) {
   if (b.kind === 'block') return `⛔ ${b.title || 'Indisponible'}`;
   return S.isAdmin ? `${pemo(b)}${b.name} · ${bemo(b)}${b.title || 'RDV'}` : `${bemo(b) || '📅 '}${b.title || 'RDV'}`;
 }
+
+/* ---------------------------------------------------------------- sélecteur d'adresse (recherche + carte) */
+let leafletPromise;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  return (leafletPromise ??= new Promise((res, rej) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css'; document.head.append(css);
+    const sc = document.createElement('script'); sc.src = 'vendor/leaflet/leaflet.js';
+    sc.onload = () => { window.L.Icon.Default.imagePath = 'vendor/leaflet/images/'; res(window.L); };
+    sc.onerror = () => rej(new Error('Carte indisponible'));
+    document.head.append(sc);
+  }));
+}
+/** Recherche d'adresse : base officielle française (gratuite, sans clé), puis OpenStreetMap en secours. */
+async function geoSearch(q) {
+  try {
+    const d = await (await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=5&autocomplete=1`)).json();
+    const out = (d.features || []).map((f) => ({ label: f.properties.label, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }));
+    if (out.length) return out;
+  } catch { /* on tente le secours */ }
+  try {
+    const d = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=fr&q=${encodeURIComponent(q)}`)).json();
+    return d.map((x) => ({ label: x.display_name, lat: +x.lat, lon: +x.lon }));
+  } catch { return []; }
+}
+async function geoReverse(lat, lon) {
+  try {
+    const d = await (await fetch(`https://api-adresse.data.gouv.fr/reverse/?lon=${lon}&lat=${lat}`)).json();
+    if (d.features?.[0]) return d.features[0].properties.label;
+  } catch { /* secours */ }
+  try {
+    const d = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=fr&lat=${lat}&lon=${lon}`)).json();
+    if (d.display_name) return d.display_name;
+  } catch { /* dernier recours */ }
+  return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+}
+
+/** Ouvre le sélecteur : recherche avec suggestions, « ma position », ou toucher la carte. Retourne l'adresse, ou null si annulé. */
+function pickAddress(initial = '') {
+  return new Promise((resolve) => {
+    let chosen = initial, timer, map, marker;
+    const el = document.createElement('div');
+    el.className = 'overlay picker';
+    el.innerHTML = `<div class="sheet" role="dialog" aria-label="Choisir une adresse">
+      <div class="sh-head"><h2>📍 Choisir une adresse</h2><button type="button" class="icon" data-p="close" aria-label="Fermer">✕</button></div>
+      <div class="sh-body">
+        <input class="pq" type="search" placeholder="Tape une adresse…" value="${esc(initial)}" autocomplete="off" enterkeyhint="search">
+        <div class="plist"></div>
+        <div class="row"><button type="button" class="btn alt small" data-p="locate">🎯 Ma position</button><span class="mute small">ou touche la carte pour placer le repère</span></div>
+        <div class="pmap"></div>
+      </div>
+      <div class="sh-foot"><div class="summary ok"><b class="pchosen"></b></div><button type="button" class="btn" data-p="ok">Valider cette adresse</button></div></div>`;
+    document.body.append(el);
+    const $q = (s) => el.querySelector(s), input = $q('.pq'), list = $q('.plist'), out = $q('.pchosen'), okBtn = $q('[data-p=ok]');
+    const show = () => { out.textContent = chosen || 'Aucune adresse choisie'; okBtn.disabled = !chosen; };
+    show();
+    const close = (v) => { clearTimeout(timer); map?.remove(); el.remove(); resolve(v); };
+    const setPoint = (lat, lon, zoom = 16) => {
+      if (!map) return;
+      if (marker) marker.setLatLng([lat, lon]); else marker = window.L.marker([lat, lon]).addTo(map);
+      map.setView([lat, lon], zoom);
+    };
+    loadLeaflet().then((L) => {
+      map = L.map($q('.pmap'), { zoomControl: true }).setView([46.7, 2.5], 5);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+      setTimeout(() => map.invalidateSize(), 350);
+      map.on('click', async (e) => {
+        setPoint(e.latlng.lat, e.latlng.lng, map.getZoom());
+        chosen = 'Recherche de l’adresse…'; show();
+        chosen = await geoReverse(e.latlng.lat, e.latlng.lng); input.value = chosen; show();
+      });
+      if (initial) geoSearch(initial).then((r) => r[0] && setPoint(r[0].lat, r[0].lon, 17));
+    }).catch(() => { $q('.pmap').innerHTML = '<p class="mute small" style="padding:14px">La carte n’a pas pu se charger, mais tu peux chercher une adresse ci-dessus.</p>'; });
+
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const v = input.value.trim();
+      if (v.length < 3) { list.innerHTML = ''; return; }
+      timer = setTimeout(async () => {
+        const res = await geoSearch(v);
+        list.innerHTML = res.length ? res.map((r, i) => `<button type="button" class="pitem" data-i="${i}">📍 ${esc(r.label)}</button>`).join('') : '<p class="mute small">Aucune adresse trouvée.</p>';
+        list._res = res;
+      }, 350);
+    });
+    el.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-i],[data-p]');
+      if (ev.target === el) return close(null);
+      if (!b) return;
+      if (b.dataset.i != null) {
+        const r = list._res[+b.dataset.i];
+        chosen = r.label; input.value = r.label; list.innerHTML = ''; show(); setPoint(r.lat, r.lon, 17);
+      } else if (b.dataset.p === 'close') close(null);
+      else if (b.dataset.p === 'ok' && chosen) close(chosen);
+      else if (b.dataset.p === 'locate') {
+        if (!navigator.geolocation) return toast('La localisation n’est pas disponible.', true);
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+          const { latitude: la, longitude: lo } = pos.coords;
+          setPoint(la, lo, 17); chosen = await geoReverse(la, lo); input.value = chosen; show();
+        }, () => toast('Impossible de te localiser (autorisation refusée ?).', true), { enableHighAccuracy: true, timeout: 10000 });
+      }
+    });
+    setTimeout(() => !initial && input.focus(), 300);
+  });
+}
+
+/** Lieu d'un RDV (libellé + adresse cliquable vers la carte). */
+const mapsUrl = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+function placeAddr(b) {
+  if (b.location) return b.location;
+  if (!S.isAdmin) return '';
+  if (b.place_kind === 'noemie') return S.settings.noemie_address || '';
+  if (b.place_kind === 'friend') return S.profiles.find((p) => p.id === b.user_id)?.address || '';
+  return '';
+}
+function placeLine(b) {
+  if (b.kind === 'block' || !b.place_kind) return '';
+  const lab = b.place_kind === 'noemie' ? 'Chez Noémie' : b.place_kind === 'friend' ? (S.isAdmin ? `Chez ${b.name}` : 'Chez moi') : 'Adresse';
+  const addr = placeAddr(b);
+  const tail = addr ? ` · <a href="${esc(mapsUrl(addr))}" target="_blank" rel="noopener">${esc(addr)}</a>` : b.place_kind === 'custom' ? '' : ' · <em>adresse communiquée à la confirmation</em>';
+  return `<span class="loc">📍 <b>${esc(lab)}</b>${tail}</span>`;
+}
+
 
 /* ---------------------------------------------------------------- rendu */
 function render() {
@@ -185,6 +307,7 @@ function retarget(sh) { // après un changement de jour : on se cale sur le prem
 }
 function check(sh) {
   const d = parseYmd(sh.day), s = sh.start, e = sh.end;
+  if (sh.kind === 'booking' && sh.place === 'custom' && !(sh.loc || '').trim()) return { ok: false, msg: 'Choisis une adresse pour le lieu.' };
   if (e <= s) return { ok: false, msg: 'La fin doit être après le début.' };
   if (dayEvents(d).some((ev) => { const [a, b] = span(ev); return a < e && b > s; })) return { ok: false, msg: 'Ce créneau chevauche un autre RDV.' };
   const inWindow = windowsFor(d, S.rules, S.exc).some(([ws, we]) => ws <= s && we >= e);
@@ -205,6 +328,18 @@ function miniBar(sh, c) {
   return `<div class="minibar"><div class="mb">${wins}${busy}${seg(sh.start, sh.end, 'mb-sel ' + (c.ok ? 'ok' : 'ko'))}</div><div class="mbl">${labels}</div></div>`;
 }
 
+function placeSection(sh) {
+  if (sh.kind !== 'booking') return '';
+  const person = S.isAdmin ? S.profiles.find((p) => p.id === sh.user) : S.profile;
+  const opts = [['', '➖ Pas précisé'], ['noemie', '🏠 Chez Noémie'], ['friend', S.isAdmin ? `🧑 Chez ${esc(person?.full_name || '…')}` : '🧑 Chez moi'], ['custom', '📍 Autre adresse']];
+  let extra = '';
+  if (sh.place === 'custom') extra = `<button type="button" class="addrbtn" data-a="sheetloc">${sh.loc ? `📍 ${esc(sh.loc)}` : '🗺️ Choisir sur la carte / rechercher'}</button>`;
+  if (sh.place === 'friend' && person && !person.address) extra = `<div class="hint">⚠️ ${S.isAdmin ? esc(person.full_name) + ' n’a' : 'Tu n’as'} pas encore d’adresse enregistrée.<button type="button" class="link" data-a="sheetpaddr">Ajouter l’adresse</button></div>`;
+  if (sh.place === 'friend' && person?.address) extra = `<p class="mute small">📍 ${esc(person.address)}</p>`;
+  if (sh.place === 'noemie' && S.isAdmin && !S.settings.noemie_address) extra = '<div class="hint">⚠️ L’adresse de « Chez Noémie » n’est pas renseignée (onglet Compte).</div>';
+  if (sh.place === 'noemie' && !S.isAdmin) extra = '<p class="mute small">L’adresse te sera communiquée quand Noémie aura confirmé.</p>';
+  return `<div class="field"><span class="lbl">Lieu</span><div class="hscroll">${opts.map(([v, t]) => `<button type="button" class="dur${sh.place === v ? ' on' : ''}" data-a="sheetplace" data-v="${v}">${t}</button>`).join('')}</div>${extra}</div>`;
+}
 function sheetView(still) {
   const sh = S.sheet, admin = S.isAdmin, d = parseYmd(sh.day), c = check(sh), gaps = freeGaps(d);
   const sOpts = startOptions(sh), mx = Math.max(maxEnd(sh), sh.start + 15);
@@ -235,6 +370,7 @@ function sheetView(still) {
       <div class="titlerow"><input class="emoji-in" name="emoji" value="${esc(sh.emoji)}" maxlength="8" placeholder="🙂" aria-label="Emoji" autocomplete="off">
         <input name="title" maxlength="80" value="${esc(sh.title)}" placeholder="${admin ? 'Ex. Café, Dentiste…' : 'Ex. Café, aide, sortie…'}" autocomplete="off"></div></div>
     ${sh.kind === 'booking' ? `<div class="hscroll">${SUGGEST.map(([e, t]) => `<button type="button" class="sug${sh.emoji === e && sh.title === t ? ' on' : ''}" data-a="sheettitle" data-e="${e}" data-v="${esc(t)}">${e} ${t}</button>`).join('')}</div>` : ''}
+    ${placeSection(sh)}
     <label>Un petit mot (optionnel)<textarea name="note" rows="2" maxlength="300">${esc(sh.note)}</textarea></label>
     </div>
     <div class="sh-foot">
@@ -254,7 +390,7 @@ function refreshSheet() {
 function openSheet(day, start, end) {
   const d = parseYmd(day);
   const friend = S.profiles.find((p) => p.role !== 'admin') || S.profile;
-  const sh = { day, kind: 'booking', user: friend.id, title: '', emoji: '', note: '', dur: 60, start, end };
+  const sh = { day, kind: 'booking', user: friend.id, title: '', emoji: '', place: '', loc: '', note: '', dur: 60, start, end };
   if (start == null) { const g = freeGaps(d)[0]; sh.start = g ? g[0] : 14 * 60; sh.end = sh.start + 60; }
   else sh.dur = Math.max(end - start, 15);
   S.sheet = sh;
@@ -266,7 +402,7 @@ function openSheet(day, start, end) {
 /* ---- Demandes / mes RDV ---- */
 const bookingCard = (b, actions) => `<div class="bk" style="--c:${esc(b.kind === 'block' ? '#0b1f4d' : b.color || PALETTE[0])}">
   <div class="bkmain"><b>${esc(bkLabel(b))}</b>
-    <span>${esc(fmtRange(b))}</span>${b.note ? `<em>« ${esc(b.note)} »</em>` : ''}</div>
+    <span>${esc(fmtRange(b))}</span>${placeLine(b)}${b.note ? `<em>« ${esc(b.note)} »</em>` : ''}</div>
   <div class="bkside"><span class="st ${b.status}">${STATUS[b.status]}</span>${actions || ''}${isActive(b) && b.end_at >= new Date().toISOString() ? `<a class="link" href="${esc(gcalUrl(b))}" target="_blank" rel="noopener">📆 Google Agenda</a><button class="link" data-a="ics" data-v="${b.id}">🍎 Apple / fichier</button>` : ''}</div></div>`;
 
 function requestsView() {
@@ -304,6 +440,7 @@ function friendsView() {
     <form data-f="invite" class="stack"><label>Prénom<input name="name" required></label><label>Email<input name="email" type="email" required></label><button class="btn">Créer le compte et envoyer l’invitation</button></form></section>
   <section class="card"><h2>Comptes (${S.profiles.length})</h2>${S.profiles.map((p) => `<div class="friend"><span class="av" style="--c:${esc(p.color)}">${esc(p.emoji || p.full_name[0] || '?')}</span>
     <div class="grow"><b>${esc(p.emoji ? p.emoji + ' ' : '')}${esc(p.full_name)}</b><small>${esc(p.email || '')} · ${p.role === 'admin' ? 'admin' : 'pote'}</small>
+      <small class="addr">📍 ${esc(p.address || 'pas d’adresse')} <button class="link" data-a="paddr" data-v="${p.id}">${p.address ? 'Modifier' : 'Ajouter'}</button></small>
       <div class="swatches emo">${[''].concat(PEOPLE_EMOJIS).map((e) => `<button data-a="pemoji" data-id="${p.id}" data-v="${e}" class="${e === (p.emoji || '') ? 'on' : ''}" aria-label="Emoji">${e || '∅'}</button>`).join('')}<button data-a="pemoji" data-id="${p.id}" data-v="__custom" aria-label="Autre emoji">✏️</button></div>
       <div class="swatches">${PALETTE.map((c) => `<button data-a="color" data-id="${p.id}" data-v="${c}" class="${c === p.color ? 'on' : ''}" style="--c:${c}" aria-label="Couleur"></button>`).join('')}</div></div>
     <div class="col">${p.id !== S.profile.id ? `<button class="link" data-a="role" data-v="${p.id}" data-r="${p.role === 'admin' ? 'friend' : 'admin'}">${p.role === 'admin' ? 'Retirer admin' : 'Passer admin'}</button>` : ''}
@@ -316,6 +453,14 @@ function accountView() {
   const web = url ? url.replace(/^https?:/, 'webcal:') : '';
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   return `<section class="card"><h2>${esc(S.profile.full_name)}</h2><p class="mute">${esc(S.profile.email || '')}</p></section>
+  <section class="card"><h2>📍 Mon adresse</h2>
+    <p class="mute">${S.isAdmin ? 'Utilisée quand tu choisis « Chez moi » pour un RDV.' : 'Utilisée quand Noémie choisit « Chez toi » pour un RDV. Elle n’est vue que par les admins, et seulement une fois le RDV confirmé.'}</p>
+    <p><b>${esc(S.profile.address || 'Aucune adresse enregistrée')}</b></p>
+    <button class="btn alt" data-a="myaddr">${S.profile.address ? 'Modifier mon adresse' : 'Ajouter mon adresse'}</button>${S.profile.address ? '<button class="link bad" data-a="myaddrdel">Retirer</button>' : ''}</section>
+  ${S.isAdmin ? `<section class="card"><h2>🏠 Adresse « Chez Noémie »</h2>
+    <p class="mute">Elle est ajoutée à l’agenda des invité·es dès que tu confirmes un RDV « Chez Noémie ».</p>
+    <p><b>${esc(S.settings.noemie_address || 'Pas encore renseignée')}</b></p>
+    <button class="btn alt" data-a="noemieaddr">${S.settings.noemie_address ? 'Modifier' : 'Renseigner l’adresse'}</button></section>` : ''}
   <section class="card"><h2>📆 Google Agenda</h2>
     ${isDemo ? '<p class="mute">Disponible une fois l’appli connectée à Supabase.</p>'
     : S.profile.google_connected ? `<p><span class="st confirmed">✅ Connecté</span></p>
@@ -360,6 +505,7 @@ function downloadIcs(list, filename) {
       `DTSTART:${icsDate(b.start_at)}`, `DTEND:${icsDate(b.end_at)}`,
       `SUMMARY:${icsEsc((b.status === 'pending' ? '⏳ À valider · ' : '') + label)}`,
       `STATUS:${b.status === 'pending' ? 'TENTATIVE' : 'CONFIRMED'}`);
+    if (placeAddr(b)) L.push(`LOCATION:${icsEsc(placeAddr(b))}`);
     if (b.note) L.push(`DESCRIPTION:${icsEsc(b.note)}`);
     L.push('END:VEVENT');
   }
@@ -373,11 +519,32 @@ function downloadIcs(list, filename) {
 const gcalDate = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 function gcalUrl(b) {
   const label = b.kind === 'block' ? `⛔ ${b.title || 'Indisponible'}` : S.isAdmin ? bkLabel(b) : `${bemo(b) || '📅 '}${b.title || 'RDV'} avec Noémie`;
-  const q = new URLSearchParams({ action: 'TEMPLATE', text: (b.status === 'pending' ? '⏳ À valider · ' : '') + label, dates: `${gcalDate(b.start_at)}/${gcalDate(b.end_at)}`, details: b.note || '' });
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: (b.status === 'pending' ? '⏳ À valider · ' : '') + label, dates: `${gcalDate(b.start_at)}/${gcalDate(b.end_at)}`, details: b.note || '', ...(placeAddr(b) ? { location: placeAddr(b) } : {}) });
   return `https://calendar.google.com/calendar/render?${q}`;
 }
 
+async function saveMyAddress(a) {
+  try { await S.api.setMyAddress(a); S.profile = await S.api.getProfile(); toast(a ? 'Adresse enregistrée ✅' : 'Adresse retirée'); } catch (e) { toast(e.message, true); }
+}
+
 const actions = {
+  sheetplace: (v) => { S.sheet.place = v; refreshSheet(); },
+  sheetloc: async () => { const a = await pickAddress(S.sheet.loc || ''); if (a) { S.sheet.loc = a; refreshSheet(); } },
+  sheetpaddr: async () => {
+    const person = S.isAdmin ? S.profiles.find((p) => p.id === S.sheet.user) : S.profile;
+    const a = await pickAddress(person.address || ''); if (!a) return;
+    try { if (S.isAdmin) { await S.api.updateProfile(person.id, { address: a }); await loadAll(); } else await saveMyAddress(a); refreshSheet(); } catch (e) { toast(e.message, true); }
+  },
+  myaddr: async () => { const a = await pickAddress(S.profile.address || ''); if (a) { await saveMyAddress(a); render(); } },
+  myaddrdel: async () => { if (confirm('Retirer ton adresse ?')) { await saveMyAddress(''); render(); } },
+  noemieaddr: async () => {
+    const a = await pickAddress(S.settings.noemie_address || ''); if (!a) return;
+    try { await S.api.setSetting('noemie_address', a); S.settings = await S.api.getSettings(); toast('Adresse enregistrée ✅'); render(); } catch (e) { toast(e.message, true); }
+  },
+  paddr: async (v) => {
+    const p = S.profiles.find((x) => x.id === v); const a = await pickAddress(p?.address || ''); if (a == null) return;
+    try { await S.api.updateProfile(v, { address: a }); await loadAll(); toast('Adresse enregistrée ✅'); render(); } catch (e) { toast(e.message, true); }
+  },
   gcalon: async () => { try { location.href = await S.api.gcalStart(); } catch (e) { toast(e.message, true); } },
   gcaloff: async () => {
     if (!confirm('Déconnecter Google Agenda ? Les RDV déjà ajoutés restent dans ton agenda.')) return;
@@ -471,7 +638,7 @@ const forms = {
     const d = parseYmd(sh.day), kind = admin ? sh.kind : 'booking';
     const body = {
       user_id: admin ? (kind === 'block' ? S.profile.id : sh.user) : S.profile.id, kind,
-      title: (sh.title || '').trim() || null, emoji: (sh.emoji || '').trim() || null, note: (sh.note || '').trim() || null,
+      title: (sh.title || '').trim() || null, emoji: (sh.emoji || '').trim() || null, place_kind: kind === 'booking' && sh.place ? sh.place : null, location: kind === 'booking' && sh.place === 'custom' ? sh.loc.trim() : null, note: (sh.note || '').trim() || null,
       start_at: atMin(d, sh.start).toISOString(), end_at: atMin(d, sh.end).toISOString(), status: admin ? 'confirmed' : 'pending',
     };
     try {
