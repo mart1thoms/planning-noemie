@@ -95,7 +95,7 @@ function loginView() {
   const forgot = S.loginMode === 'forgot';
   return `<div class="login"><div class="logo">✦</div><h1>Planning de Noémie</h1><p class="mute">${forgot ? 'On t’envoie un lien par email.' : 'Connecte-toi pour réserver un créneau.'}</p>
     <form data-f="${forgot ? 'forgot' : 'login'}" class="card stack">
-      <label>Email<input name="email" type="email" required autocomplete="email"></label>
+      <label>${forgot ? 'Email' : 'Email ou identifiant'}<input name="email" type="${forgot ? 'email' : 'text'}" inputmode="email" autocapitalize="none" required autocomplete="username"></label>
       ${forgot ? '' : '<label>Mot de passe<input name="pw" type="password" required autocomplete="current-password"></label>'}
       <button class="btn">${forgot ? 'Envoyer le lien' : 'Se connecter'}</button>
       <button type="button" class="link" data-a="loginmode" data-v="${forgot ? 'login' : 'forgot'}">${forgot ? '← Retour' : 'Mot de passe oublié / première connexion ?'}</button></form></div>`;
@@ -301,7 +301,7 @@ app.addEventListener('click', (ev) => {
 });
 
 const forms = {
-  async login(f) { try { await S.api.signIn(f.email.value.trim(), f.pw.value); await enter(); } catch (e) { toast(e.message.includes('Invalid') ? 'Email ou mot de passe incorrect.' : e.message, true); } },
+  async login(f) { try { const id = f.email.value.trim(); await S.api.signIn(id.toLowerCase() === 'admin' ? 'mthomassin10+admin@gmail.com' : id, f.pw.value); await enter(); } catch (e) { toast(e.message.includes('Invalid') ? 'Email ou mot de passe incorrect.' : e.message, true); } },
   async forgot(f) { try { await S.api.resetPassword(f.email.value.trim()); toast('Email envoyé ✉️'); S.loginMode = 'login'; render(); } catch (e) { toast(e.message, true); } },
   async setpw(f) { try { await S.api.updatePassword(f.pw.value); S.mustSetPw = false; history.replaceState(null, '', location.pathname); await S.api.getSession(); await enter(); toast('Mot de passe enregistré ✅'); } catch (e) { toast(e.message, true); } },
   changepw: (f) => run(async () => { await S.api.updatePassword(f.pw.value); f.reset(); }, 'Mot de passe changé ✅'),
