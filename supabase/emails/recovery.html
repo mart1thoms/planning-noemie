@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>Nouveau mot de passe — Planning de Noémie</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eaf2ff;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eaf2ff;">Voici ton lien pour choisir un nouveau mot de passe.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eaf2ff;">
+<tr><td align="center" style="padding:28px 14px;">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+    <tr><td align="center" bgcolor="#1d4ed8" style="background-color:#1d4ed8;background-image:linear-gradient(135deg,#0b1f4d 0%,#1d4ed8 65%,#3b82f6 100%);border-radius:22px 22px 0 0;padding:30px 24px 26px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td align="center" width="56" height="56" bgcolor="#ffffff" style="width:56px;height:56px;border-radius:18px;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:56px;color:#1d4ed8;font-weight:bold;">✦</td>
+      </tr></table>
+      <h1 style="margin:16px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:1.2;color:#ffffff;font-weight:800;">Planning de Noémie</h1>
+    </td></tr>
+
+    <tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:32px 30px 8px;font-family:Arial,Helvetica,sans-serif;color:#10224a;">
+      <h2 style="margin:0 0 14px;font-size:22px;line-height:1.25;color:#10224a;">Un nouveau mot de passe 🔑</h2>
+      <p style="margin:0 0 24px;font-size:16px;line-height:1.6;color:#33456b;">Tu as demandé à réinitialiser ton mot de passe. Touche le bouton pour en choisir un nouveau.</p>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center">
+        <a href="{{ .ConfirmationURL }}" target="_blank"
+           style="display:inline-block;background-color:#1d4ed8;background-image:linear-gradient(135deg,#1d4ed8,#3b82f6);color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:bold;text-decoration:none;padding:16px 34px;border-radius:14px;">
+          Choisir un nouveau mot de passe
+        </a>
+      </td></tr></table>
+
+      <p style="margin:26px 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#6b7aa0;">Le bouton ne marche pas ? Copie ce lien dans ton navigateur :</p>
+      <p style="margin:0 0 20px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#2563eb;">{{ .ConfirmationURL }}</a></p>
+    </td></tr>
+
+    <tr><td bgcolor="#ffffff" style="background-color:#ffffff;border-radius:0 0 22px 22px;padding:0 30px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #dbe5f5;"><tr><td style="padding-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#8391b3;">
+        Ce lien est <b>personnel</b> et ne fonctionne qu’un temps limité.<br>
+        Tu n’as rien demandé ? Ignore ce message : ton mot de passe actuel reste valable.
+      </td></tr></table>
+    </td></tr>
+  </table>
+
+  <p style="margin:18px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#8391b3;">✦ Planning de Noémie · envoyé à {{ .Email }}</p>
+</td></tr>
+</table>
+</body>
+</html>

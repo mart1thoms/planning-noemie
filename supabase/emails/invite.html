@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>Invitation au planning de Noémie</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eaf2ff;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eaf2ff;">Noémie t’invite à réserver des créneaux dans son planning. Choisis ton mot de passe pour commencer.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eaf2ff;">
+<tr><td align="center" style="padding:28px 14px;">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+    <!-- En-tête -->
+    <tr><td align="center" bgcolor="#1d4ed8" style="background-color:#1d4ed8;background-image:linear-gradient(135deg,#0b1f4d 0%,#1d4ed8 65%,#3b82f6 100%);border-radius:22px 22px 0 0;padding:34px 24px 30px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td align="center" width="64" height="64" bgcolor="#ffffff" style="width:64px;height:64px;border-radius:20px;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:32px;line-height:64px;color:#1d4ed8;font-weight:bold;">✦</td>
+      </tr></table>
+      <p style="margin:18px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;letter-spacing:2px;color:#bfdbfe;">PLANNING DE</p>
+      <h1 style="margin:2px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:30px;line-height:1.2;color:#ffffff;font-weight:800;">Noémie</h1>
+    </td></tr>
+
+    <!-- Corps -->
+    <tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:34px 30px 8px;font-family:Arial,Helvetica,sans-serif;color:#10224a;">
+      <h2 style="margin:0 0 14px;font-size:24px;line-height:1.25;color:#10224a;">Salut{{ if .Data.full_name }} {{ .Data.full_name }}{{ end }} 👋</h2>
+      <p style="margin:0 0 14px;font-size:16px;line-height:1.6;color:#33456b;">
+        <b style="color:#1d4ed8;">Noémie</b> t’invite à rejoindre son planning. Tu pourras y voir ses disponibilités et lui réserver un créneau <b>sur mesure</b>, quand ça t’arrange.
+      </p>
+      <p style="margin:0 0 26px;font-size:16px;line-height:1.6;color:#33456b;">Il te reste une seule étape : choisir ton mot de passe.</p>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center">
+        <a href="{{ .ConfirmationURL }}" target="_blank"
+           style="display:inline-block;background-color:#1d4ed8;background-image:linear-gradient(135deg,#1d4ed8,#3b82f6);color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:bold;text-decoration:none;padding:16px 34px;border-radius:14px;">
+          🔑&nbsp; Choisir mon mot de passe
+        </a>
+      </td></tr></table>
+
+      <!-- Étapes -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:30px;background-color:#f0f7ff;border-radius:16px;">
+        <tr><td style="padding:18px 20px 6px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;color:#1e40af;letter-spacing:.5px;">COMMENT ÇA MARCHE</td></tr>
+        <tr><td style="padding:6px 20px 4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#33456b;">
+          <b style="color:#1d4ed8;">1&nbsp;·</b>&nbsp; Tu consultes le calendrier : les jours <span style="background-color:#bfdbfe;border-radius:6px;padding:1px 7px;color:#1e3a8a;">bleus</span> sont dispos.
+        </td></tr>
+        <tr><td style="padding:4px 20px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#33456b;">
+          <b style="color:#1d4ed8;">2&nbsp;·</b>&nbsp; Tu choisis l’heure et la durée qui te conviennent.
+        </td></tr>
+        <tr><td style="padding:4px 20px 18px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#33456b;">
+          <b style="color:#1d4ed8;">3&nbsp;·</b>&nbsp; Noémie valide, et tu es prévenu·e tout de suite ✅
+        </td></tr>
+      </table>
+
+      <p style="margin:26px 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#6b7aa0;">Le bouton ne marche pas ? Copie ce lien dans ton navigateur :</p>
+      <p style="margin:0 0 20px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#2563eb;">{{ .ConfirmationURL }}</a></p>
+    </td></tr>
+
+    <!-- Pied -->
+    <tr><td bgcolor="#ffffff" style="background-color:#ffffff;border-radius:0 0 22px 22px;padding:0 30px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #dbe5f5;"><tr><td style="padding-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#8391b3;">
+        Ce lien est <b>personnel</b> : ne le transfère à personne.<br>
+        Tu n’attendais pas cette invitation ? Tu peux simplement ignorer ce message.
+      </td></tr></table>
+    </td></tr>
+  </table>
+
+  <p style="margin:18px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#8391b3;">✦ Planning de Noémie · envoyé à {{ .Email }}</p>
+</td></tr>
+</table>
+</body>
+</html>
