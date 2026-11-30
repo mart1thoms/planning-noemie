@@ -60,9 +60,9 @@ async function supaApi() {
     addException: (x) => q(sb.from('availability_exceptions').insert(x)),
     delException: (id) => q(sb.from('availability_exceptions').delete().eq('id', id)),
     async listBookings(from, to) {
-      const rows = await q(sb.from('bookings').select('*, profiles(full_name,color)')
+      const rows = await q(sb.from('bookings').select('*, profiles(full_name,color,emoji)')
         .gte('end_at', from.toISOString()).lt('start_at', to.toISOString()).order('start_at'));
-      return rows.map((b) => ({ ...b, name: b.profiles?.full_name, color: b.profiles?.color }));
+      return rows.map((b) => ({ ...b, name: b.profiles?.full_name, color: b.profiles?.color, pemoji: b.profiles?.emoji || '' }));
     },
     listBusy: (from, to) => q(sb.rpc('busy_slots', { from_ts: from.toISOString(), to_ts: to.toISOString() })),
     createBooking: (b) => q(sb.from('bookings').insert(b)),
@@ -86,11 +86,11 @@ function demoApi() {
   const at = (dayOffset, h, m = 0) => atMin(addDays(new Date(), dayOffset), h * 60 + m).toISOString();
   const seed = () => ({
     profiles: [
-      { id: 'noemie', full_name: 'Noémie', email: 'noemie@exemple.fr', role: 'admin', color: COLORS[0], ical_token: 'demo' },
-      { id: 'moi', full_name: 'Moi (admin)', email: 'moi@exemple.fr', role: 'admin', color: COLORS[4], ical_token: 'demo2' },
-      { id: 'lea', full_name: 'Léa', email: 'lea@exemple.fr', role: 'friend', color: COLORS[1], ical_token: 'demo3' },
-      { id: 'hugo', full_name: 'Hugo', email: 'hugo@exemple.fr', role: 'friend', color: COLORS[2], ical_token: 'demo4' },
-      { id: 'camille', full_name: 'Camille', email: 'camille@exemple.fr', role: 'friend', color: COLORS[3], ical_token: 'demo5' },
+      { id: 'noemie', full_name: 'Noémie', email: 'noemie@exemple.fr', role: 'admin', color: COLORS[0], emoji: '🌟', ical_token: 'demo' },
+      { id: 'moi', full_name: 'Moi (admin)', email: 'moi@exemple.fr', role: 'admin', color: COLORS[4], emoji: '🧑‍💻', ical_token: 'demo2' },
+      { id: 'lea', full_name: 'Léa', email: 'lea@exemple.fr', role: 'friend', color: COLORS[1], emoji: '🦊', ical_token: 'demo3' },
+      { id: 'hugo', full_name: 'Hugo', email: 'hugo@exemple.fr', role: 'friend', color: COLORS[2], emoji: '🐻', ical_token: 'demo4' },
+      { id: 'camille', full_name: 'Camille', email: 'camille@exemple.fr', role: 'friend', color: COLORS[3], emoji: '🌸', ical_token: 'demo5' },
     ],
     rules: [[1, '14:00', '18:00'], [2, '10:00', '12:00'], [2, '14:00', '19:00'], [3, '09:00', '13:00'], [4, '14:00', '18:00'], [6, '10:00', '16:00']]
       .map(([weekday, start_time, end_time], i) => ({ id: i + 1, weekday, start_time, end_time })),
@@ -99,9 +99,9 @@ function demoApi() {
       { id: 2, day: ymd(addDays(new Date(), 5)), kind: 'open', start_time: '10:00', end_time: '13:00', note: 'Dispo en plus' },
     ],
     bookings: [
-      { id: 'b1', user_id: 'lea', kind: 'booking', title: 'Café + point projet', note: '', start_at: at(1, 14), end_at: at(1, 15), status: 'confirmed' },
+      { id: 'b1', user_id: 'lea', kind: 'booking', title: 'Café + point projet', emoji: '☕', note: '', start_at: at(1, 14), end_at: at(1, 15), status: 'confirmed' },
       { id: 'b2', user_id: 'hugo', kind: 'booking', title: 'Aide déménagement', note: 'Je peux apporter des cartons', start_at: at(2, 15), end_at: at(2, 17), status: 'pending' },
-      { id: 'b3', user_id: 'camille', kind: 'booking', title: 'Séance photo', note: '', start_at: at(3, 10), end_at: at(3, 12), status: 'confirmed' },
+      { id: 'b3', user_id: 'camille', kind: 'booking', title: 'Séance photo', emoji: '📸', note: '', start_at: at(3, 10), end_at: at(3, 12), status: 'confirmed' },
       { id: 'b4', user_id: 'noemie', kind: 'block', title: 'Rdv médecin', note: '', start_at: at(2, 10), end_at: at(2, 11), status: 'confirmed' },
       { id: 'b5', user_id: 'lea', kind: 'booking', title: 'Ciné', note: '', start_at: at(8, 14), end_at: at(8, 16), status: 'pending' },
       { id: 'b6', user_id: 'hugo', kind: 'booking', title: 'Révisions', note: '', start_at: at(6, 10), end_at: at(6, 13), status: 'confirmed' },
@@ -146,7 +146,7 @@ function demoApi() {
       const db = load(), admin = prof(db, me())?.role === 'admin';
       return db.bookings
         .filter((b) => (admin || b.user_id === me()) && b.end_at >= from.toISOString() && b.start_at < to.toISOString())
-        .map((b) => ({ ...b, name: prof(db, b.user_id)?.full_name, color: prof(db, b.user_id)?.color }))
+        .map((b) => ({ ...b, name: prof(db, b.user_id)?.full_name, color: prof(db, b.user_id)?.color, pemoji: prof(db, b.user_id)?.emoji || '' }))
         .sort((a, b) => a.start_at.localeCompare(b.start_at));
     },
     async listBusy() { return load().bookings.filter(active).map(({ id, start_at, end_at }) => ({ id, start_at, end_at })); },

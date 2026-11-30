@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   if (!p) return new Response("Introuvable", { status: 404 });
 
   let q = sb.from("bookings")
-    .select("id, kind, title, note, start_at, end_at, status, updated_at, profiles(full_name)")
+    .select("id, kind, title, note, emoji, start_at, end_at, status, updated_at, profiles(full_name, emoji)")
     .in("status", ["pending", "confirmed"])
     .gte("end_at", new Date(Date.now() - 60 * 864e5).toISOString())
     .order("start_at");
@@ -63,9 +63,12 @@ Deno.serve(async (req) => {
   ];
   for (const b of rows ?? []) {
     const who = (b as any).profiles?.full_name ?? "";
+    const pe = (b as any).profiles?.emoji ? `${(b as any).profiles.emoji} ` : "";
+    const be = (b as any).emoji ? `${(b as any).emoji} ` : "";
     const pending = b.status === "pending";
-    const label = b.kind === "block" ? (b.title || "Indisponible") : (b.title || "RDV");
-    const summary = (pending ? "⏳ À valider · " : "") + (admin && b.kind !== "block" ? `${who} · ${label}` : label);
+    const title = b.title || (b.kind === "block" ? "Indisponible" : "RDV");
+    const label = b.kind === "block" ? `⛔ ${title}` : admin ? `${pe}${who} · ${be}${title}` : `${be || "📅 "}${title} avec Noémie`;
+    const summary = (pending ? "⏳ " : "") + label;
     lines.push(
       "BEGIN:VEVENT",
       `UID:${b.id}@planning-noemie`,

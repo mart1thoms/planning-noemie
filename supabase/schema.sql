@@ -211,3 +211,11 @@ create table if not exists public.google_connections (
 alter table public.google_connections enable row level security;  -- aucune règle : réservé au serveur
 revoke all on public.google_connections from anon, authenticated;
 grant all on public.google_connections to service_role;
+
+-- ---------- Emojis (personnalisables) ----------
+alter table public.profiles add column if not exists emoji text not null default '';
+alter table public.bookings add column if not exists emoji text;
+alter table public.profiles drop constraint if exists profiles_emoji_len;
+alter table public.profiles add constraint profiles_emoji_len check (char_length(emoji) <= 8);
+alter table public.bookings drop constraint if exists bookings_emoji_len;
+alter table public.bookings add constraint bookings_emoji_len check (emoji is null or char_length(emoji) <= 8);

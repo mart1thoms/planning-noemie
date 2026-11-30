@@ -122,3 +122,28 @@ form.row,form.stack{margin-top:12px}
 .summary{display:grid;gap:2px;padding:12px 14px;border-radius:14px;background:var(--b50);border:1.5px solid var(--b200)}.summary b{font-size:18px}.summary span{font-size:14px}
 .summary.ok{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}.summary.warn{background:#fffbeb;border-color:#fde68a;color:#92400e}.summary.ko{background:#fef2f2;border-color:#fecaca;color:#991b1b}
 .sugs{display:flex;gap:6px;flex-wrap:wrap;margin-top:-4px}.sug{border:0;background:var(--b50);color:var(--b800);border-radius:99px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer}
+
+/* ---- feuille : en-tête fixe, corps défilant, bouton toujours visible ---- */
+body.noscroll{overflow:hidden}
+.overlay{height:100vh;height:100dvh}
+.sheet{display:flex!important;flex-direction:column;gap:0!important;padding:0!important;max-height:94vh;max-height:94dvh;overflow:hidden!important}
+.sh-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex:none}
+.sh-head h2{margin:0;font-size:18px}.sh-head .icon{width:40px;height:40px}
+.sh-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 16px;display:grid;gap:12px;align-content:start}
+.sh-foot{flex:none;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff;display:grid;gap:8px;box-shadow:0 -6px 16px rgba(11,31,77,.06)}
+.sh-foot .summary{padding:8px 12px;gap:0}.sh-foot .summary b{font-size:16px}.sh-foot .summary span{font-size:13px}.sh-foot .err:empty{display:none}
+.hscroll{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:1px 0}.hscroll::-webkit-scrollbar{display:none}.hscroll>*{flex:none}
+.field{display:grid;gap:5px}.field .lbl{font-size:14px;font-weight:600;color:var(--mute)}
+.titlerow{display:flex;gap:8px}.titlerow input[name=title]{flex:1;min-width:0}.emoji-in{width:58px!important;flex:none;text-align:center;font-size:22px!important;padding:6px!important}
+.sug.on{background:var(--b600);color:#fff}
+.swatches.emo button{background:#fff;width:32px;height:32px;font-size:18px;line-height:1;display:grid;place-items:center;border:1.5px solid var(--line);box-shadow:none}.swatches.emo button.on{border-color:var(--navy);background:var(--b100)}
+.av{font-size:20px}.av.sm{font-size:15px}
+@media(max-height:700px){.sh-body{gap:9px;padding:10px 14px}.miniGap{display:none}.minibar{display:none}}
+/* correctif : les rangées ne doivent jamais être écrasées, c'est le corps qui défile */
+.sh-body{display:flex!important;flex-direction:column;gap:12px}.sh-body>*{flex:none}
+@media(max-height:700px){.sh-body{gap:9px}}
+/* liste des potes : une seule ligne défilante par réglage */
+.swatches{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 2px 4px}.swatches::-webkit-scrollbar{display:none}.swatches>*{flex:none}
+/* la page ne doit jamais dépasser la largeur de l'écran */
+main{grid-template-columns:minmax(0,1fr)}.card,.friend,.grow{min-width:0}.friend .grow{overflow:hidden}
+html,body{max-width:100%;overflow-x:hidden}

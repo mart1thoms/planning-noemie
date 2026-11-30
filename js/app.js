@@ -66,8 +66,17 @@ const heat = (d) => {
   return r <= 0 ? 'full' : r < 0.34 ? 'f1' : r < 0.67 ? 'f2' : r < 1 ? 'f3' : 'f4';
 };
 
+const pemo = (b) => (b.pemoji ? b.pemoji + ' ' : '');
+const bemo = (b) => (b.emoji ? b.emoji + ' ' : '');
+/** Libellé d'un RDV : admin = « 🦊 Léa · ☕ Café », pote = « ☕ Café » */
+function bkLabel(b) {
+  if (b.kind === 'block') return `⛔ ${b.title || 'Indisponible'}`;
+  return S.isAdmin ? `${pemo(b)}${b.name} · ${bemo(b)}${b.title || 'RDV'}` : `${bemo(b) || '📅 '}${b.title || 'RDV'}`;
+}
+
 /* ---------------------------------------------------------------- rendu */
 function render() {
+  document.body.classList.toggle('noscroll', !!S.sheet);
   if (!S.profile) return (app.innerHTML = loginView());
   const pend = S.bookings.filter((b) => b.status === 'pending').length;
   const tabs = S.isAdmin
@@ -139,7 +148,7 @@ function timeline(d) {
     const [s, en] = clamp(span(e)); if (en <= s) return '';
     const st = `top:${top(s)}px;height:${Math.max(top(en) - top(s), 22)}px;--c:${esc(e.kind === 'block' ? '#0b1f4d' : e.color || '#64748b')}`;
     if (e.other) return `<div class="ev busy" style="${st}"><b>Occupé</b></div>`;
-    const label = e.kind === 'block' ? e.title || 'Indisponible' : `${S.isAdmin ? e.name + ' · ' : ''}${e.title || 'RDV'}`;
+    const label = bkLabel(e);
     return `<div class="ev ${e.status === 'pending' ? 'pend' : ''}" style="${st}" data-a="evt" data-v="${e.id}"><b>${esc(label)}</b><small>${hm(span(e)[0])}–${hm(span(e)[1])}${e.status === 'pending' ? ' · en attente' : ''}</small></div>`;
   }).join('');
   const now = ds === ymd(new Date()) && minOf(new Date()) >= H0 * 60 && minOf(new Date()) <= H1 * 60 ? `<div class="now" style="top:${top(minOf(new Date()))}px"></div>` : '';
@@ -149,7 +158,8 @@ function timeline(d) {
 
 /* ---- Réservation (feuille modale) ---- */
 const DURS = [30, 60, 90, 120, 180];
-const SUGGEST = ['☕ Café', '📞 Appel', '🤝 Coup de main', '🍽️ Resto', '🎬 Sortie', '📚 Révisions'];
+const SUGGEST = [['☕', 'Café'], ['📞', 'Appel'], ['🤝', 'Coup de main'], ['🍽️', 'Resto'], ['🎬', 'Sortie'], ['📚', 'Révisions'], ['🏃', 'Sport'], ['🎉', 'Soirée']];
+const PEOPLE_EMOJIS = ['🌟', '🦊', '🐻', '🐼', '🦁', '🐯', '🐸', '🦄', '🐙', '🌸', '🔥', '🎧', '🍀', '🚀'];
 const range = (a, b, step = 15) => { const r = []; for (let t = a; t <= b; t += step) r.push(t); return r; };
 const fmtDur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? pad(m % 60) : ''}`);
 
@@ -202,45 +212,49 @@ function sheetView(still) {
   if (!eOpts.includes(sh.end)) eOpts.push(sh.end), eOpts.sort((x, y) => x - y);
   const sSel = sOpts.includes(sh.start) ? sOpts : [sh.start, ...sOpts];
   const chip = (cls, attrs, label, on) => `<button type="button" class="${cls}${on ? ' on' : ''}" ${attrs}>${label}</button>`;
+  const endTxt = hm(sh.end % 1440 === 0 ? 0 : sh.end);
   return `<div class="overlay${still ? ' still' : ''}" data-a="closesheet"><form class="sheet" data-f="booking">
-    <div class="between"><h2>${admin ? 'Ajouter au planning' : 'Réserver un créneau'}</h2><button type="button" class="icon" data-a="closesheet" aria-label="Fermer">✕</button></div>
-
+    <div class="sh-head"><h2>${admin ? 'Ajouter au planning' : 'Réserver un créneau'}</h2><button type="button" class="icon" data-a="closesheet" aria-label="Fermer">✕</button></div>
+    <div class="sh-body">
     ${admin ? `<div class="seg">${chip('', 'data-a="sheetkind" data-v="booking"', '👤 RDV avec quelqu’un', sh.kind === 'booking')}${chip('', 'data-a="sheetkind" data-v="block"', '⛔ Je suis indispo', sh.kind === 'block')}</div>
-      ${sh.kind === 'booking' ? `<div class="pchips">${S.profiles.map((p) => `<button type="button" class="pchip${p.id === sh.user ? ' on' : ''}" style="--c:${esc(p.color)}" data-a="sheetuser" data-v="${p.id}"><span class="av sm">${esc(p.full_name[0] || '?')}</span>${esc(p.full_name)}</button>`).join('')}</div>` : ''}` : ''}
+      ${sh.kind === 'booking' ? `<div class="pchips">${S.profiles.map((p) => `<button type="button" class="pchip${p.id === sh.user ? ' on' : ''}" style="--c:${esc(p.color)}" data-a="sheetuser" data-v="${p.id}"><span class="av sm">${esc(p.emoji || p.full_name[0] || '?')}</span>${esc(p.full_name)}</button>`).join('')}</div>` : ''}` : ''}
 
     <div class="daynav"><button type="button" class="icon" data-a="sheetday" data-v="-1" aria-label="Jour précédent">‹</button>
       <label class="dayin"><span class="cap">${esc(fmtDay(d))}</span><input type="date" name="day" value="${sh.day}" min="${ymd(admin ? addDays(today(), -365) : today())}" required></label>
       <button type="button" class="icon" data-a="sheetday" data-v="1" aria-label="Jour suivant">›</button></div>
 
-    <div class="gaps tight">${gaps.length ? gaps.map(([s, e]) => chip('gap', `data-a="sheetgap" data-s="${s}" data-e="${e}"`, `${hm(s)}–${hm(e)}`, sh.start >= s && sh.end <= e)).join('') : `<p class="mute">${d < today() ? 'Jour passé.' : 'Aucun créneau libre ce jour-là.'}</p>`}</div>
+    ${gaps.length ? `<div class="hscroll">${gaps.map(([s, e]) => chip('gap', `data-a="sheetgap" data-s="${s}" data-e="${e}"`, `${hm(s)}–${hm(e)}`, sh.start >= s && sh.end <= e)).join('')}</div>` : `<p class="mute small">${d < today() ? 'Jour passé.' : 'Aucun créneau libre ce jour-là.'}</p>`}
 
     ${miniBar(sh, c)}
 
     <div class="two"><label>Début<select name="start">${sSel.map((t) => `<option value="${t}"${t === sh.start ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>
       <label>Fin<select name="end">${eOpts.map((t) => `<option value="${t}"${t === sh.end ? ' selected' : ''}>${hm(t % 1440 === 0 ? 0 : t)}</option>`).join('')}</select></label></div>
-    <div class="durs">${DURS.filter((m) => sh.start + m <= mx).map((m) => chip('dur', `data-a="sheetdur" data-v="${m}"`, fmtDur(m), sh.end - sh.start === m)).join('')}</div>
+    <div class="hscroll">${DURS.filter((m) => sh.start + m <= mx).map((m) => chip('dur', `data-a="sheetdur" data-v="${m}"`, fmtDur(m), sh.end - sh.start === m)).join('')}</div>
 
-    <div class="summary ${c.ok ? (c.warn ? 'warn' : 'ok') : 'ko'}"><b>${hm(sh.start)} → ${hm(sh.end % 1440 === 0 ? 0 : sh.end)} · ${fmtDur(Math.max(sh.end - sh.start, 0))}</b><span>${c.ok ? (c.warn ? '⚠️' : '✅') : '⛔'} ${esc(c.msg)}</span></div>
-
-    <label>${admin ? (sh.kind === 'block' ? 'Motif' : 'Titre') : 'Pour quoi ?'}<input name="title" maxlength="80" value="${esc(sh.title)}" placeholder="${admin ? 'Ex. Café, Dentiste…' : 'Ex. Café, aide, sortie…'}" autocomplete="off"></label>
-    ${sh.kind === 'booking' ? `<div class="sugs">${SUGGEST.map((t) => `<button type="button" class="sug" data-a="sheettitle" data-v="${esc(t)}">${t}</button>`).join('')}</div>` : ''}
+    <div class="field"><span class="lbl">${admin ? (sh.kind === 'block' ? 'Motif' : 'Titre') : 'Pour quoi ?'}</span>
+      <div class="titlerow"><input class="emoji-in" name="emoji" value="${esc(sh.emoji)}" maxlength="8" placeholder="🙂" aria-label="Emoji" autocomplete="off">
+        <input name="title" maxlength="80" value="${esc(sh.title)}" placeholder="${admin ? 'Ex. Café, Dentiste…' : 'Ex. Café, aide, sortie…'}" autocomplete="off"></div></div>
+    ${sh.kind === 'booking' ? `<div class="hscroll">${SUGGEST.map(([e, t]) => `<button type="button" class="sug${sh.emoji === e && sh.title === t ? ' on' : ''}" data-a="sheettitle" data-e="${e}" data-v="${esc(t)}">${e} ${t}</button>`).join('')}</div>` : ''}
     <label>Un petit mot (optionnel)<textarea name="note" rows="2" maxlength="300">${esc(sh.note)}</textarea></label>
-    <p class="err" id="sheeterr"></p>
-    <button class="btn"${c.ok ? '' : ' disabled'}>${admin ? 'Enregistrer' : 'Envoyer la demande'}</button>
-    ${admin ? '' : '<p class="mute center small">Noémie recevra une notification et validera ta demande.</p>'}</form></div>`;
+    </div>
+    <div class="sh-foot">
+      <div class="summary ${c.ok ? (c.warn ? 'warn' : 'ok') : 'ko'}"><b>${hm(sh.start)} → ${endTxt} · ${fmtDur(Math.max(sh.end - sh.start, 0))}</b><span>${c.ok ? (c.warn ? '⚠️' : '✅') : '⛔'} ${esc(c.msg)}</span></div>
+      <p class="err" id="sheeterr"></p>
+      <button class="btn"${c.ok ? '' : ' disabled'}>${admin ? 'Enregistrer' : 'Envoyer la demande'}</button>
+    </div></form></div>`;
 }
 function refreshSheet() {
   const o = app.querySelector('.overlay');
   if (!o) return render();
-  const top = o.querySelector('.sheet')?.scrollTop || 0;
+  const top = o.querySelector('.sh-body')?.scrollTop || 0;
   o.outerHTML = sheetView(true);
-  const n = app.querySelector('.sheet');
+  const n = app.querySelector('.sh-body');
   if (n) n.scrollTop = top;
 }
 function openSheet(day, start, end) {
   const d = parseYmd(day);
   const friend = S.profiles.find((p) => p.role !== 'admin') || S.profile;
-  const sh = { day, kind: 'booking', user: friend.id, title: '', note: '', dur: 60, start, end };
+  const sh = { day, kind: 'booking', user: friend.id, title: '', emoji: '', note: '', dur: 60, start, end };
   if (start == null) { const g = freeGaps(d)[0]; sh.start = g ? g[0] : 14 * 60; sh.end = sh.start + 60; }
   else sh.dur = Math.max(end - start, 15);
   S.sheet = sh;
@@ -251,7 +265,7 @@ function openSheet(day, start, end) {
 
 /* ---- Demandes / mes RDV ---- */
 const bookingCard = (b, actions) => `<div class="bk" style="--c:${esc(b.kind === 'block' ? '#0b1f4d' : b.color || PALETTE[0])}">
-  <div class="bkmain"><b>${esc(b.kind === 'block' ? b.title || 'Indisponible' : (S.isAdmin ? b.name + ' · ' : '') + (b.title || 'RDV'))}</b>
+  <div class="bkmain"><b>${esc(bkLabel(b))}</b>
     <span>${esc(fmtRange(b))}</span>${b.note ? `<em>« ${esc(b.note)} »</em>` : ''}</div>
   <div class="bkside"><span class="st ${b.status}">${STATUS[b.status]}</span>${actions || ''}${isActive(b) && b.end_at >= new Date().toISOString() ? `<a class="link" href="${esc(gcalUrl(b))}" target="_blank" rel="noopener">📆 Google Agenda</a><button class="link" data-a="ics" data-v="${b.id}">🍎 Apple / fichier</button>` : ''}</div></div>`;
 
@@ -288,8 +302,9 @@ function availView() {
 function friendsView() {
   return `<section class="card"><h2>Inviter un·e pote</h2><p class="mute">Un email est envoyé avec le lien pour choisir son mot de passe.</p>
     <form data-f="invite" class="stack"><label>Prénom<input name="name" required></label><label>Email<input name="email" type="email" required></label><button class="btn">Créer le compte et envoyer l’invitation</button></form></section>
-  <section class="card"><h2>Comptes (${S.profiles.length})</h2>${S.profiles.map((p) => `<div class="friend"><span class="av" style="--c:${esc(p.color)}">${esc(p.full_name[0] || '?')}</span>
-    <div class="grow"><b>${esc(p.full_name)}</b><small>${esc(p.email || '')} · ${p.role === 'admin' ? 'admin' : 'pote'}</small>
+  <section class="card"><h2>Comptes (${S.profiles.length})</h2>${S.profiles.map((p) => `<div class="friend"><span class="av" style="--c:${esc(p.color)}">${esc(p.emoji || p.full_name[0] || '?')}</span>
+    <div class="grow"><b>${esc(p.emoji ? p.emoji + ' ' : '')}${esc(p.full_name)}</b><small>${esc(p.email || '')} · ${p.role === 'admin' ? 'admin' : 'pote'}</small>
+      <div class="swatches emo">${[''].concat(PEOPLE_EMOJIS).map((e) => `<button data-a="pemoji" data-id="${p.id}" data-v="${e}" class="${e === (p.emoji || '') ? 'on' : ''}" aria-label="Emoji">${e || '∅'}</button>`).join('')}<button data-a="pemoji" data-id="${p.id}" data-v="__custom" aria-label="Autre emoji">✏️</button></div>
       <div class="swatches">${PALETTE.map((c) => `<button data-a="color" data-id="${p.id}" data-v="${c}" class="${c === p.color ? 'on' : ''}" style="--c:${c}" aria-label="Couleur"></button>`).join('')}</div></div>
     <div class="col">${p.id !== S.profile.id ? `<button class="link" data-a="role" data-v="${p.id}" data-r="${p.role === 'admin' ? 'friend' : 'admin'}">${p.role === 'admin' ? 'Retirer admin' : 'Passer admin'}</button>` : ''}
       <button class="link" data-a="email" data-v="${p.id}" data-e="${esc(p.email || '')}">Modifier l’email</button></div></div>`).join('')}</section>`;
@@ -340,7 +355,7 @@ const icsDate = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replac
 function downloadIcs(list, filename) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Planning Noemie//FR', 'CALSCALE:GREGORIAN'];
   for (const b of list) {
-    const label = b.kind === 'block' ? b.title || 'Indisponible' : (S.isAdmin ? `${b.name} · ` : 'Noémie · ') + (b.title || 'RDV');
+    const label = b.kind === 'block' ? `⛔ ${b.title || 'Indisponible'}` : S.isAdmin ? bkLabel(b) : `${bemo(b) || '📅 '}${b.title || 'RDV'} avec Noémie`;
     L.push('BEGIN:VEVENT', `UID:${b.id}@planning-noemie`, `DTSTAMP:${icsDate(new Date().toISOString())}`,
       `DTSTART:${icsDate(b.start_at)}`, `DTEND:${icsDate(b.end_at)}`,
       `SUMMARY:${icsEsc((b.status === 'pending' ? '⏳ À valider · ' : '') + label)}`,
@@ -357,7 +372,7 @@ function downloadIcs(list, filename) {
 
 const gcalDate = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 function gcalUrl(b) {
-  const label = b.kind === 'block' ? b.title || 'Indisponible' : (S.isAdmin ? `${b.name} · ` : 'Noémie · ') + (b.title || 'RDV');
+  const label = b.kind === 'block' ? `⛔ ${b.title || 'Indisponible'}` : S.isAdmin ? bkLabel(b) : `${bemo(b) || '📅 '}${b.title || 'RDV'} avec Noémie`;
   const q = new URLSearchParams({ action: 'TEMPLATE', text: (b.status === 'pending' ? '⏳ À valider · ' : '') + label, dates: `${gcalDate(b.start_at)}/${gcalDate(b.end_at)}`, details: b.note || '' });
   return `https://calendar.google.com/calendar/render?${q}`;
 }
@@ -383,7 +398,7 @@ const actions = {
   sheetdur: (v) => { const sh = S.sheet; sh.dur = +v; fit(sh); refreshSheet(); },
   sheetkind: (v) => { S.sheet.kind = v; refreshSheet(); },
   sheetuser: (v) => { S.sheet.user = v; refreshSheet(); },
-  sheettitle: (v) => { const sh = S.sheet; sh.title = v.replace(/^\S+\s/, ''); refreshSheet(); },
+  sheettitle: (v, el) => { const sh = S.sheet; sh.title = v; sh.emoji = el.dataset.e; refreshSheet(); },
   gap: (_, el) => { const s = +el.dataset.s, e = +el.dataset.e; openSheet(S.sel, s, Math.min(s + 60, e)); },
   closesheet: () => { S.sheet = null; render(); },
   demo: async (v) => { await S.api.signIn(v); await enter(); },
@@ -395,6 +410,12 @@ const actions = {
   evt: (v) => { const b = S.bookings.find((x) => x.id === v); if (b) { S.tab = 'requests'; render(); } },
   delrule: (v) => run(() => S.api.delRule(+v)),
   delexc: (v) => run(() => S.api.delException(+v)),
+  pemoji: (v, el) => {
+    let e = v;
+    if (v === '__custom') { e = (prompt('Choisis un emoji pour cette personne (un seul) :', '') || '').trim(); if (!e) return; }
+    if ([...e].length > 4) return toast('Un seul emoji, s’il te plaît 🙂', true);
+    run(() => S.api.updateProfile(el.dataset.id, { emoji: e }), 'Emoji mis à jour');
+  },
   color: (v, el) => run(() => S.api.updateProfile(el.dataset.id, { color: v })),
   role: (v, el) => confirm(el.dataset.r === 'admin' ? 'Donner les droits admin à cette personne ?' : 'Retirer les droits admin ?') && run(() => S.api.updateProfile(v, { role: el.dataset.r }), 'Rôle mis à jour'),
   email: (v, el) => {
@@ -450,7 +471,7 @@ const forms = {
     const d = parseYmd(sh.day), kind = admin ? sh.kind : 'booking';
     const body = {
       user_id: admin ? (kind === 'block' ? S.profile.id : sh.user) : S.profile.id, kind,
-      title: (sh.title || '').trim() || null, note: (sh.note || '').trim() || null,
+      title: (sh.title || '').trim() || null, emoji: (sh.emoji || '').trim() || null, note: (sh.note || '').trim() || null,
       start_at: atMin(d, sh.start).toISOString(), end_at: atMin(d, sh.end).toISOString(), status: admin ? 'confirmed' : 'pending',
     };
     try {
@@ -474,6 +495,7 @@ app.addEventListener('input', (ev) => {
   const t = ev.target;
   if (!S.sheet || !t.closest || !t.closest('.sheet')) return;
   if (t.name === 'title') S.sheet.title = t.value;
+  if (t.name === 'emoji') S.sheet.emoji = t.value.trim();
   if (t.name === 'note') S.sheet.note = t.value;
 });
 app.addEventListener('submit', (ev) => {

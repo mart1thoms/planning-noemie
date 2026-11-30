@@ -69,18 +69,31 @@ async function accessToken(uid: string): Promise<string | null> {
 const evId = (bookingId: string) => bookingId.replace(/-/g, ""); // hex : accepté par Google (a-v, 0-9)
 const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
-type Booking = { id: string; user_id: string; kind: string; title: string | null; note: string | null; start_at: string; end_at: string; status: string };
+type Booking = { id: string; user_id: string; kind: string; title: string | null; note: string | null; emoji: string | null; start_at: string; end_at: string; status: string };
 type Prof = { id: string; role: string; full_name: string };
+type Owner = { full_name: string; emoji: string | null };
 
-function eventBody(b: Booking, ownerName: string, forAdmin: boolean) {
-  const label = b.kind === "block" ? (b.title || "Indisponible") : `${forAdmin ? ownerName : "Noémie"} · ${b.title || "RDV"}`;
+/** Titre, description et couleur de l'événement Google. */
+function eventBody(b: Booking, owner: Owner, forAdmin: boolean) {
   const pending = b.status === "pending";
+  const pe = owner.emoji ? `${owner.emoji} ` : "";
+  const be = b.emoji ? `${b.emoji} ` : "";
+  const title = b.title || (b.kind === "block" ? "Indisponible" : "RDV");
+  const label = b.kind === "block" ? `⛔ ${title}`
+    : forAdmin ? `${pe}${owner.full_name} · ${be}${title}`
+    : `${be || "📅 "}${title} avec Noémie`;
+  const lines: string[] = [];
+  if (b.kind !== "block") lines.push(`👤 ${forAdmin ? owner.full_name : "Noémie"}`);
+  lines.push(pending ? "⏳ En attente de validation" : b.kind === "block" ? "⛔ Indisponible" : "✅ Confirmé");
+  if (b.note) lines.push(`📝 ${b.note}`);
+  if (SITE) lines.push(`🔗 ${SITE}`);
   return {
-    summary: (pending ? "⏳ À valider · " : "") + label,
-    description: b.note ?? "",
+    summary: (pending ? "⏳ " : "") + label,
+    description: lines.join("\n"),
     start: { dateTime: b.start_at, timeZone: "Europe/Paris" },
     end: { dateTime: b.end_at, timeZone: "Europe/Paris" },
     status: pending ? "tentative" : "confirmed",
+    colorId: pending ? "5" : b.kind === "block" ? "8" : "7", // jaune = à valider, graphite = indispo, paon (bleu) = confirmé
     reminders: { useDefault: true },
   };
 }
@@ -108,7 +121,7 @@ async function remove(token: string, b: Booking): Promise<Result> {
 async function syncBooking(b: Booking): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   const { data: profs } = await sb.from("profiles").select("id, role, full_name").eq("google_connected", true);
-  const { data: owner } = await sb.from("profiles").select("full_name").eq("id", b.user_id).single();
+  const { data: owner } = await sb.from("profiles").select("full_name, emoji").eq("id", b.user_id).single();
   const active = b.status === "pending" || b.status === "confirmed";
   for (const p of (profs ?? []) as Prof[]) {
     const isAdmin = p.role === "admin";
@@ -117,7 +130,7 @@ async function syncBooking(b: Booking): Promise<Record<string, unknown>[]> {
     const token = await accessToken(p.id);
     if (!token) { out.push({ user: p.full_name, action: "token", status: 0, error: "jeton Google invalide ou révoqué" }); continue; }
     const visible = active && (isAdmin || (b.status === "confirmed" && b.kind === "booking"));
-    const res = visible ? await upsert(token, b, eventBody(b, owner?.full_name ?? "", isAdmin)) : await remove(token, b);
+    const res = visible ? await upsert(token, b, eventBody(b, owner ?? { full_name: "", emoji: null }, isAdmin)) : await remove(token, b);
     out.push({ user: p.full_name, ...res });
   }
   return out;
@@ -127,12 +140,12 @@ async function syncBooking(b: Booking): Promise<Record<string, unknown>[]> {
 async function backfill(uid: string, role: string) {
   const token = await accessToken(uid);
   if (!token) return;
-  let q = sb.from("bookings").select("*, profiles(full_name)")
+  let q = sb.from("bookings").select("*, profiles(full_name, emoji)")
     .in("status", ["pending", "confirmed"]).gte("end_at", new Date().toISOString()).order("start_at").limit(300);
   if (role !== "admin") q = q.eq("user_id", uid).eq("status", "confirmed").eq("kind", "booking");
   const { data } = await q;
-  for (const row of (data ?? []) as (Booking & { profiles: { full_name: string } })[]) {
-    await upsert(token, row, eventBody(row, row.profiles?.full_name ?? "", role === "admin"));
+  for (const row of (data ?? []) as (Booking & { profiles: Owner })[]) {
+    await upsert(token, row, eventBody(row, row.profiles ?? { full_name: "", emoji: null }, role === "admin"));
   }
 }
 
