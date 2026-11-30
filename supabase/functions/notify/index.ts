@@ -24,7 +24,9 @@ if (Deno.env.get("VAPID_PRIVATE_KEY")) {
 const TZ = { timeZone: "Europe/Paris" } as const;
 const day = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { ...TZ, weekday: "long", day: "numeric", month: "long" });
 const hour = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { ...TZ, hour: "2-digit", minute: "2-digit" });
-const when = (b: { start_at: string; end_at: string }) => `${day(b.start_at)}, ${hour(b.start_at)}–${hour(b.end_at)}`;
+const ymdP = (iso: string) => new Date(iso).toLocaleDateString("fr-CA", TZ);
+const endHour = (b: { start_at: string; end_at: string }) => hour(b.end_at) + (ymdP(b.end_at) !== ymdP(b.start_at) && hour(b.end_at) !== "00:00" ? " (lendemain)" : "");
+const when = (b: { start_at: string; end_at: string }) => `${day(b.start_at)}, ${hour(b.start_at)}–${endHour(b)}`;
 const dur = (b: { start_at: string; end_at: string }) => {
   const m = Math.round((+new Date(b.end_at) - +new Date(b.start_at)) / 60000);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
@@ -89,7 +91,7 @@ function requestEmail(b: Booking, owner: Owner, place: string, acceptUrl: string
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0f7ff;border-radius:16px;"><tr><td style="padding:12px 18px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       ${row("✨", "Pour", esc(what))}
-      ${row("📅", "Quand", `${esc(day(b.start_at))}<br>${esc(hour(b.start_at))} → ${esc(hour(b.end_at))} · ${esc(dur(b))}`)}
+      ${row("📅", "Quand", `${esc(day(b.start_at))}<br>${esc(hour(b.start_at))} → ${esc(endHour(b))} · ${esc(dur(b))}`)}
       ${place ? row("📍", "Où", esc(place.replace(/^\S+\s/, ""))) : ""}
       ${b.note ? row("💬", "Son petit mot", esc(b.note)) : ""}
     </table>
@@ -161,7 +163,7 @@ function decisionEmail(accepted: boolean, b: Booking, owner: Owner) {
   const place = placeForGuest(b);
   const details = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0f7ff;border-radius:16px;"><tr><td style="padding:12px 18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       ${row("✨", "Pour", esc(what))}
-      ${row("📅", "Quand", `${esc(day(b.start_at))}<br>${esc(hour(b.start_at))} → ${esc(hour(b.end_at))} · ${esc(dur(b))}`)}
+      ${row("📅", "Quand", `${esc(day(b.start_at))}<br>${esc(hour(b.start_at))} → ${esc(endHour(b))} · ${esc(dur(b))}`)}
       ${accepted && place ? row("📍", "Où", esc(place)) : ""}
     </table></td></tr></table>`;
   if (accepted) {

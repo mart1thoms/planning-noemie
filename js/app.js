@@ -45,19 +45,21 @@ async function enter() {
 
 /* ---------------------------------------------------------------- calculs d'agenda */
 const sameDay = (iso, ds) => ymd(new Date(iso)) === ds;
-const span = (b) => { const s = new Date(b.start_at), e = new Date(b.end_at); return [minOf(s), ymd(s) === ymd(e) ? minOf(e) : 1440]; };
+/** Plage d'un RDV sur la journée d (minutes depuis minuit, bornée à 0–1440) : gère les RDV qui finissent le lendemain. */
+const span = (b, d) => [Math.max(0, Math.round((new Date(b.start_at) - d) / 6e4)), Math.min(1440, Math.round((new Date(b.end_at) - d) / 6e4))];
+const overlapsAny = (A, B) => [...S.bookings.filter(isActive), ...S.busy].some((ev) => +new Date(ev.start_at) < +B && +new Date(ev.end_at) > +A);
 
 function dayEvents(d) {
-  const ds = ymd(d);
-  const mine = S.bookings.filter((b) => isActive(b) && sameDay(b.start_at, ds));
-  const others = S.busy.filter((b) => sameDay(b.start_at, ds)).map((b) => ({ ...b, other: true }));
+  const a = +d, z = +addDays(d, 1), hit = (x) => +new Date(x.start_at) < z && +new Date(x.end_at) > a;
+  const mine = S.bookings.filter((b) => isActive(b) && hit(b));
+  const others = S.busy.filter(hit).map((b) => ({ ...b, other: true }));
   return [...mine, ...others].sort((a, b) => a.start_at.localeCompare(b.start_at));
 }
 function freeGaps(d) {
   if (d < today()) return [];
   let g = windowsFor(d, S.rules, S.exc);
   if (ymd(d) === ymd(new Date())) { const n = new Date(); g = subtract(g, [0, Math.ceil((minOf(n) + 1) / 15) * 15]); }
-  for (const e of dayEvents(d)) g = subtract(g, span(e));
+  for (const e of dayEvents(d)) g = subtract(g, span(e, d));
   return g.filter(([s, e]) => e - s >= 15);
 }
 const totalWindow = (d) => windowsFor(d, S.rules, S.exc).reduce((t, [s, e]) => t + e - s, 0);
@@ -269,11 +271,11 @@ function timeline(d) {
   const hours = Array.from({ length: H1 - H0 + 1 }, (_, i) => `<span style="top:${i * PX}px">${pad(H0 + i)}h</span>`).join('');
   const bands = wins.map(clamp).filter(([s, e]) => e > s).map(([s, e]) => `<div class="band" style="top:${top(s)}px;height:${top(e) - top(s)}px"><small>Dispo</small></div>`).join('');
   const evs = dayEvents(d).map((e) => {
-    const [s, en] = clamp(span(e)); if (en <= s) return '';
+    const [s, en] = clamp(span(e, d)); if (en <= s) return '';
     const st = `top:${top(s)}px;height:${Math.max(top(en) - top(s), 22)}px;--c:${esc(e.kind === 'block' ? '#0b1f4d' : e.color || '#64748b')}`;
     if (e.other) return `<div class="ev busy" style="${st}"><b>Occupé</b></div>`;
     const label = bkLabel(e);
-    return `<div class="ev ${e.status === 'pending' ? 'pend' : ''}" style="${st}" data-a="evt" data-v="${e.id}"><b>${esc(label)}</b><small>${hm(span(e)[0])}–${hm(span(e)[1])}${e.status === 'pending' ? ' · en attente' : ''}</small></div>`;
+    return `<div class="ev ${e.status === 'pending' ? 'pend' : ''}" style="${st}" data-a="evt" data-v="${e.id}"><b>${esc(label)}</b><small>${hm(span(e, d)[0])}–${hm(span(e, d)[1])}${new Date(e.end_at) > addDays(d, 1) ? ' → lendemain' : ''}${e.status === 'pending' ? ' · en attente' : ''}</small></div>`;
   }).join('');
   const now = ds === ymd(new Date()) && minOf(new Date()) >= H0 * 60 && minOf(new Date()) <= H1 * 60 ? `<div class="now" style="top:${top(minOf(new Date()))}px"></div>` : '';
   return `<div class="tlwrap"><div class="hours" style="height:${(H1 - H0) * PX}px">${hours}</div>
@@ -288,14 +290,25 @@ const range = (a, b, step = 15) => { const r = []; for (let t = a; t <= b; t += 
 const fmtDur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? pad(m % 60) : ''}`);
 
 function startOptions(sh) {
-  if (S.isAdmin) return range(H0 * 60, 23 * 60 + 45);
+  if (S.isAdmin) return range(0, 23 * 60 + 45);
   return freeGaps(parseYmd(sh.day)).flatMap(([s, e]) => range(Math.ceil(s / 15) * 15, e - 15));
 }
+/** Fin maximale (minutes depuis minuit du jour choisi ; au-delà de 1440 = le lendemain, 24 h maximum). */
 function maxEnd(sh) {
-  if (S.isAdmin) return 1440;
-  const g = freeGaps(parseYmd(sh.day)).find(([a, b]) => sh.start >= a && sh.start < b);
-  return g ? g[1] : sh.start + 15;
+  const cap = sh.start + 1440;
+  if (S.isAdmin) return Math.min(cap, 2880);
+  const d = parseYmd(sh.day);
+  const g = freeGaps(d).find(([a, b]) => sh.start >= a && sh.start < b);
+  if (!g) return sh.start + 15;
+  if (g[1] >= 1439) { // libre jusqu'à minuit : ça continue peut-être le lendemain
+    const n = freeGaps(addDays(d, 1)).find(([a]) => a === 0);
+    return n ? Math.min(1440 + n[1], cap) : 1440;
+  }
+  return g[1];
 }
+const winOK = (day, a, b) => windowsFor(day, S.rules, S.exc).some(([ws, we]) => ws <= a && (we >= 1439 ? 1440 : we) >= b);
+const fitsWindows = (d, s, e) => winOK(d, s, Math.min(e, 1440)) && (e <= 1440 || winOK(addDays(d, 1), 0, e - 1440));
+const endLabel = (t) => (t >= 1440 ? `${hm(t - 1440)} · lendemain` : hm(t));
 /** Remet début/fin dans des valeurs cohérentes (début autorisé, fin = début + durée dans la limite du créneau libre). */
 function fit(sh) {
   const opts = startOptions(sh);
@@ -311,8 +324,9 @@ function check(sh) {
   const d = parseYmd(sh.day), s = sh.start, e = sh.end;
   if (sh.kind === 'booking' && sh.place === 'custom' && !(sh.loc || '').trim()) return { ok: false, msg: 'Choisis une adresse pour le lieu.' };
   if (e <= s) return { ok: false, msg: 'La fin doit être après le début.' };
-  if (dayEvents(d).some((ev) => { const [a, b] = span(ev); return a < e && b > s; })) return { ok: false, msg: 'Ce créneau chevauche un autre RDV.' };
-  const inWindow = windowsFor(d, S.rules, S.exc).some(([ws, we]) => ws <= s && we >= e);
+  if (e - s > 1440) return { ok: false, msg: 'La durée maximale est de 24 h.' };
+  if (overlapsAny(atMin(d, s), atMin(d, e))) return { ok: false, msg: 'Ce créneau chevauche un autre RDV.' };
+  const inWindow = fitsWindows(d, s, e);
   if (!S.isAdmin) {
     if (atMin(d, s) < new Date()) return { ok: false, msg: 'Ce créneau est déjà passé.' };
     if (!inWindow) return { ok: false, msg: 'Ce créneau n’est pas dans les dispos de Noémie.' };
@@ -325,9 +339,9 @@ function miniBar(sh, c) {
   const pc = (m) => Math.max(0, Math.min(100, ((m - a) / w) * 100));
   const seg = (s, e, cls) => `<i class="${cls}" style="left:${pc(s)}%;width:${Math.max(pc(e) - pc(s), 1)}%"></i>`;
   const wins = windowsFor(d, S.rules, S.exc).map(([s, e]) => seg(s, e, 'mb-win')).join('');
-  const busy = dayEvents(d).map((ev) => seg(...span(ev), 'mb-busy')).join('');
+  const busy = dayEvents(d).map((ev) => seg(...span(ev, d), 'mb-busy')).join('');
   const labels = [8, 12, 16, 20].map((h) => `<span style="left:${pc(h * 60)}%">${h}h</span>`).join('');
-  return `<div class="minibar"><div class="mb">${wins}${busy}${seg(sh.start, sh.end, 'mb-sel ' + (c.ok ? 'ok' : 'ko'))}</div><div class="mbl">${labels}</div></div>`;
+  return `<div class="minibar"><div class="mb">${wins}${busy}${seg(sh.start, Math.min(sh.end, 1440), 'mb-sel ' + (c.ok ? 'ok' : 'ko'))}</div><div class="mbl">${labels}</div></div>`;
 }
 
 function placeSection(sh) {
@@ -345,11 +359,11 @@ function placeSection(sh) {
 function sheetView(still) {
   const sh = S.sheet, admin = S.isAdmin, d = parseYmd(sh.day), c = check(sh), gaps = freeGaps(d);
   const sOpts = startOptions(sh), mx = Math.max(maxEnd(sh), sh.start + 15);
-  const eOpts = range(sh.start + 15, Math.min(mx, 1440));
+  const eOpts = range(sh.start + 15, Math.min(mx, sh.start + 1440));
   if (!eOpts.includes(sh.end)) eOpts.push(sh.end), eOpts.sort((x, y) => x - y);
   const sSel = sOpts.includes(sh.start) ? sOpts : [sh.start, ...sOpts];
   const chip = (cls, attrs, label, on) => `<button type="button" class="${cls}${on ? ' on' : ''}" ${attrs}>${label}</button>`;
-  const endTxt = hm(sh.end % 1440 === 0 ? 0 : sh.end);
+  const endTxt = endLabel(sh.end);
   return `<div class="overlay${still ? ' still' : ''}" data-a="closesheet"><form class="sheet" data-f="booking">
     <div class="sh-head"><h2>${admin ? 'Ajouter au planning' : 'Réserver un créneau'}</h2><button type="button" class="icon" data-a="closesheet" aria-label="Fermer">✕</button></div>
     <div class="sh-body">
@@ -365,7 +379,7 @@ function sheetView(still) {
     ${miniBar(sh, c)}
 
     <div class="two"><label>Début<select name="start">${sSel.map((t) => `<option value="${t}"${t === sh.start ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>
-      <label>Fin<select name="end">${eOpts.map((t) => `<option value="${t}"${t === sh.end ? ' selected' : ''}>${hm(t % 1440 === 0 ? 0 : t)}</option>`).join('')}</select></label></div>
+      <label>Fin<select name="end">${eOpts.map((t) => `<option value="${t}"${t === sh.end ? ' selected' : ''}>${endLabel(t)}</option>`).join('')}</select></label></div>
     <div class="hscroll">${DURS.filter((m) => sh.start + m <= mx).map((m) => chip('dur', `data-a="sheetdur" data-v="${m}"`, fmtDur(m), sh.end - sh.start === m)).join('')}</div>
 
     <div class="field"><span class="lbl">${admin ? (sh.kind === 'block' ? 'Motif' : 'Titre') : 'Pour quoi ?'}</span>
@@ -696,7 +710,7 @@ async function reviewPage(token, hint) {
   shell(`<div class="card rv">
     <p class="rvwho"><b>${esc((d.person.emoji ? d.person.emoji + ' ' : '') + d.person.name)}</b> souhaite te voir</p>
     ${row('✨', 'Pour', esc((d.emoji ? d.emoji + ' ' : '') + (d.title || 'RDV')))}
-    ${row('📅', 'Quand', `${esc(fmtDay(st))}<br>${hm(minOf(st))} → ${hm(minOf(en))} · ${esc(mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h' + (mins % 60 ? pad(mins % 60) : ''))}`)}
+    ${row('📅', 'Quand', `${esc(fmtDay(st))}<br>${hm(minOf(st))} → ${hm(minOf(en))}${ymd(en) !== ymd(st) && minOf(en) > 0 ? ' (lendemain)' : ''} · ${esc(mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h' + (mins % 60 ? pad(mins % 60) : ''))}`)}
     ${d.place ? row('📍', 'Où', `${esc(d.place)}${d.address ? `<br><a href="${esc(mapsUrl(d.address))}" target="_blank" rel="noopener">${esc(d.address)}</a>` : ''}`) : ''}
     ${d.note ? row('💬', 'Son petit mot', esc(d.note)) : ''}
     <p class="err" id="rverr"></p>

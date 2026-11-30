@@ -283,3 +283,56 @@ end $$;
 update public.profiles set color = case color
   when '#1d4ed8' then '#3f51b5' when '#0ea5e9' then '#039be5' when '#6366f1' then '#7986cb' when '#0891b2' then '#33b679'
   when '#3b82f6' then '#039be5' when '#4338ca' then '#8e24aa' when '#38bdf8' then '#7986cb' when '#0369a1' then '#0b8043' else color end;
+
+-- ---------- RDV pouvant finir le lendemain ----------
+-- Un RDV peut finir le lendemain (24 h maximum). Les invité·es doivent rester dans les dispos de CHAQUE journée touchée.
+create or replace function public.slot_ok(d date, a int, b int) returns boolean
+language sql stable as $$
+  select not exists (
+           select 1 from public.availability_exceptions x
+           where x.day = d and x.kind = 'closed'
+             and (x.start_time is null or (extract(epoch from x.start_time)/60 < b and extract(epoch from x.end_time)/60 > a)))
+     and (
+       exists (select 1 from public.availability_rules r
+               where r.weekday = extract(isodow from d)
+                 and extract(epoch from r.start_time)/60 <= a
+                 and (case when extract(epoch from r.end_time)/60 >= 1439 then 1440 else extract(epoch from r.end_time)/60 end) >= b)
+       or exists (select 1 from public.availability_exceptions x
+               where x.day = d and x.kind = 'open'
+                 and extract(epoch from x.start_time)/60 <= a
+                 and (case when extract(epoch from x.end_time)/60 >= 1439 then 1440 else extract(epoch from x.end_time)/60 end) >= b));
+$$;
+
+create or replace function public.check_booking() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  tz constant text := 'Europe/Paris';
+  s_loc timestamp; e_loc timestamp; d date; s_min int; e_min int;
+begin
+  new.updated_at := now();
+  if new.status in ('declined','cancelled') then return new; end if;
+  if tg_op = 'UPDATE' and old.start_at = new.start_at and old.end_at = new.end_at then
+    return new;   -- simple changement de statut
+  end if;
+
+  if exists (select 1 from public.bookings b
+             where b.id <> new.id and b.status in ('pending','confirmed')
+               and tstzrange(b.start_at, b.end_at) && tstzrange(new.start_at, new.end_at)) then
+    raise exception 'Ce créneau est déjà pris.';
+  end if;
+
+  if not public.is_admin() then
+    if new.start_at < now() then raise exception 'Ce créneau est déjà passé.'; end if;
+    s_loc := new.start_at at time zone tz;
+    e_loc := new.end_at   at time zone tz;
+    d := s_loc::date;
+    s_min := extract(hour from s_loc) * 60 + extract(minute from s_loc);
+    e_min := (e_loc::date - d) * 1440 + extract(hour from e_loc) * 60 + extract(minute from e_loc);
+    if e_min - s_min > 1440 then raise exception 'La durée maximale est de 24 h.'; end if;
+    if not public.slot_ok(d, s_min, least(e_min, 1440))
+       or (e_min > 1440 and not public.slot_ok(d + 1, 0, e_min - 1440)) then
+      raise exception 'Ce créneau est en dehors des disponibilités.';
+    end if;
+  end if;
+  return new;
+end $$;

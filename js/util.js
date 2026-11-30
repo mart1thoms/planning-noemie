@@ -16,7 +16,8 @@ export const fmtDay = (d) => d.toLocaleDateString('fr-FR', { weekday: 'long', da
 export const fmtShort = (d) => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 export const fmtRange = (b) => {
   const s = new Date(b.start_at), e = new Date(b.end_at);
-  return `${fmtShort(s)} · ${hm(minOf(s))}–${hm(ymd(e) === ymd(s) ? minOf(e) : 1440)}`;
+  const next = ymd(e) !== ymd(s) && (minOf(e) > 0 || +e - +s > 864e5); // fin à minuit pile = même soirée
+  return `${fmtShort(s)} · ${hm(minOf(s))}–${hm(minOf(e))}${next ? ' (lendemain)' : ''}`;
 };
 
 /** Soustrait l'intervalle [cs, ce] d'une liste de fenêtres [[s,e],…] */

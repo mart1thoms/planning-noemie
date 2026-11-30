@@ -168,8 +168,9 @@ function demoApi() {
       const d = new Date(b.start_at);
       if (prof(db, me()).role !== 'admin') {
         const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-        const w = windowsFor(day, db.rules, db.exc), s = minOf(d), e = minOf(new Date(b.end_at)) || 1440;
-        if (!w.some(([ws, we]) => ws <= s && we >= e)) throw new Error('Ce créneau est en dehors des disponibilités.');
+        const s = minOf(d), e = Math.round((new Date(b.end_at) - day) / 6e4);
+        const ok = (dd, a, z) => windowsFor(dd, db.rules, db.exc).some(([ws, we]) => ws <= a && (we >= 1439 ? 1440 : we) >= z);
+        if (e - s > 1440 || !(ok(day, s, Math.min(e, 1440)) && (e <= 1440 || ok(addDays(day, 1), 0, e - 1440)))) throw new Error('Ce créneau est en dehors des disponibilités.');
       }
       const nb = { ...b, id: 'b' + n++ + Date.now() }; resolveLoc(db, nb); db.bookings.push(nb);
       save(db); bc.postMessage('x');
