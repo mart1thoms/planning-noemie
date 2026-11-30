@@ -157,3 +157,10 @@ html,body{max-width:100%;overflow-x:hidden}
 .pmap{height:260px;min-height:200px;border-radius:14px;overflow:hidden;border:1px solid var(--line);flex:none;z-index:0}
 .friend .addr{margin-top:2px}.friend .addr .link{padding:0 4px;font-size:13px}
 .picker .btn.small{white-space:nowrap;flex:none}.picker .row{flex-wrap:wrap}
+
+/* page d'acceptation depuis l'email */
+.rv{display:grid;gap:4px;text-align:left}.rvwho{font-size:19px;margin:0 0 8px;color:var(--ink)}
+.rvrow{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.rvrow>span{font-size:22px;width:30px;flex:none}.rvrow small{display:block;color:var(--mute);font-size:13px}.rvrow b{font-size:16px;line-height:1.35}
+.rvbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.rvbtns .btn{margin:0}
+.btn.ok{background:linear-gradient(135deg,#15803d,#22c55e);box-shadow:0 4px 12px rgba(22,163,74,.3)}.btn.no{background:#fff;color:#b91c1c;border:2px solid #fecaca;box-shadow:none}
+.btn.pulse{outline:3px solid var(--b200);outline-offset:2px}.rvdone{font-size:44px;margin:4px 0}.login .card .rvdone+p{text-align:center}

@@ -672,8 +672,50 @@ app.addEventListener('submit', (ev) => {
   forms[name](f);
 });
 
+/* ---------------------------------------------------------------- page « accepter / refuser » (lien de l'email, sans connexion) */
+async function reviewPage(token, hint) {
+  const base = `${(window.APP_CONFIG || {}).SUPABASE_URL}/functions/v1/booking-action`;
+  const shell = (inner) => (app.innerHTML = `<div class="login"><div class="logo">✦</div><h1>Planning de Noémie</h1>${inner}
+    <p class="mute small"><a href="./">Ouvrir le planning</a></p><p class="legal"><a href="confidentialite.html">Confidentialité</a><a href="conditions.html">Conditions d’utilisation</a></p></div>`);
+  const call = async (init, qs = '') => {
+    try { const r = await fetch(base + qs, init); return { ok: r.ok, data: await r.json().catch(() => ({})) }; }
+    catch { return { ok: false, data: { error: 'Connexion impossible. Réessaie dans un instant.' } }; }
+  };
+  shell('<p class="mute">Chargement de la demande…</p>');
+  const r = await call({}, `?t=${encodeURIComponent(token)}`);
+  if (!r.ok) return shell(`<div class="card"><p class="err">${esc(r.data.error || 'Lien invalide.')}</p></div>`);
+  const d = r.data;
+  if (d.status !== 'pending') {
+    const t = { confirmed: '✅ Cette demande a déjà été acceptée.', declined: 'Cette demande a déjà été refusée.', cancelled: 'Cette demande a été annulée.' }[d.status] || 'Cette demande a déjà été traitée.';
+    return shell(`<div class="card"><p><b>${t}</b></p></div>`);
+  }
+  const st = new Date(d.start_at), en = new Date(d.end_at), mins = Math.round((en - st) / 60000);
+  const row = (i, l, v) => `<div class="rvrow"><span>${i}</span><div><small>${l}</small><b>${v}</b></div></div>`;
+  shell(`<div class="card rv">
+    <p class="rvwho"><b>${esc((d.person.emoji ? d.person.emoji + ' ' : '') + d.person.name)}</b> souhaite te voir</p>
+    ${row('✨', 'Pour', esc((d.emoji ? d.emoji + ' ' : '') + (d.title || 'RDV')))}
+    ${row('📅', 'Quand', `${esc(fmtDay(st))}<br>${hm(minOf(st))} → ${hm(minOf(en))} · ${esc(mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h' + (mins % 60 ? pad(mins % 60) : ''))}`)}
+    ${d.place ? row('📍', 'Où', `${esc(d.place)}${d.address ? `<br><a href="${esc(mapsUrl(d.address))}" target="_blank" rel="noopener">${esc(d.address)}</a>` : ''}`) : ''}
+    ${d.note ? row('💬', 'Son petit mot', esc(d.note)) : ''}
+    <p class="err" id="rverr"></p>
+    <div class="rvbtns"><button class="btn ok${hint === 'accept' ? ' pulse' : ''}" data-r="confirmed">✅ Accepter</button><button class="btn no${hint === 'decline' ? ' pulse' : ''}" data-r="declined">Refuser</button></div>
+  </div>`);
+  app.querySelectorAll('[data-r]').forEach((btn) => btn.addEventListener('click', async () => {
+    app.querySelectorAll('[data-r]').forEach((x) => (x.disabled = true));
+    const res = await call({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, decision: btn.dataset.r }) });
+    if (res.ok) {
+      history.replaceState(null, '', location.pathname);
+      return shell(`<div class="card"><p class="rvdone">${btn.dataset.r === 'confirmed' ? '✅' : '👋'}</p><p><b>${btn.dataset.r === 'confirmed' ? 'Demande acceptée !' : 'Demande refusée.'}</b></p><p class="mute">${esc(d.person.name)} est prévenu·e ${btn.dataset.r === 'confirmed' ? 'et le RDV est ajouté à l’agenda.' : '.'}</p></div>`);
+    }
+    document.getElementById('rverr').textContent = res.data.error || 'Une erreur est survenue.';
+    app.querySelectorAll('[data-r]').forEach((x) => (x.disabled = false));
+  }));
+}
+
 /* ---------------------------------------------------------------- démarrage */
 async function boot() {
+  const rv = new URLSearchParams(location.search).get('review');
+  if (rv && !isDemo) return reviewPage(rv, new URLSearchParams(location.search).get('d'));
   try { S.api = await createApi(); } catch (e) { app.innerHTML = `<div class="login"><p class="err">Impossible de démarrer : ${esc(e.message)}</p></div>`; return; }
   S.mustSetPw = S.api.needsPassword;
   S.api.onAuth((ev) => { if (ev === 'PASSWORD_RECOVERY') { S.mustSetPw = true; if (!S.profile) render(); } });

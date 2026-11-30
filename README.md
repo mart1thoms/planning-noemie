@@ -77,6 +77,12 @@ Chaque RDV confirmé est écrit dans le Google Agenda de la personne concernée 
 
 En mode « Test » de Google, l'autorisation expire au bout de 7 jours : passer l'appli en « Production » (écran de consentement) pour éviter de se reconnecter chaque semaine.
 
+## Emails (Resend)
+
+- **Invitations / mot de passe oublié** : modèles dans `supabase/emails/` (à coller dans Authentication › Email Templates ; nécessite un SMTP personnalisé, ex. Resend).
+- **Nouvelle demande** : la fonction `notify` envoie à chaque admin un email avec boutons *Accepter / Refuser* (liens signés valables 14 jours → page de confirmation du site → fonction `booking-action`). Secrets : `RESEND_API_KEY`, `MAIL_FROM`, `REVIEW_SECRET`.
+- Tant qu'aucun domaine n'est vérifié chez Resend, l'expéditeur `onboarding@resend.dev` ne peut écrire qu'à l'adresse du compte Resend. Vérifier un domaine puis changer `MAIL_FROM` et l'expéditeur SMTP de Supabase.
+
 ## Sécurité
 
 Les règles d'accès sont dans la base (RLS) : un·e pote ne peut lire que ses propres réservations, ne peut créer que des demandes « en attente » dans les dispos, et seuls les admins modifient dispos, comptes et statuts. Un trigger SQL refuse aussi les chevauchements. La clé `anon` dans `config.js` peut être publique ; ne mets **jamais** la clé `service_role` dans le site.
