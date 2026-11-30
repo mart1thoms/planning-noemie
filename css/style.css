@@ -97,3 +97,9 @@ form.row,form.stack{margin-top:12px}
 @keyframes up{from{transform:translateY(40px);opacity:0}}@keyframes fade{from{opacity:0}}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--navy);color:#fff;padding:12px 18px;border-radius:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:90vw;text-align:center}.toast.bad{background:var(--bad)}
 @media(min-width:700px){.overlay{align-items:center}.sheet{border-radius:22px}}
+
+/* pages légales */
+.doc{max-width:760px;margin:0 auto}.doc .card{line-height:1.55}.doc h2{margin:22px 0 6px;font-size:18px;color:var(--b800)}.doc h2:first-of-type{margin-top:6px}
+.doc ul{padding-left:20px;margin:6px 0}.doc li{margin:4px 0}.doc a{color:var(--b700)}.doc a.btn{color:var(--b700);text-decoration:none;margin-top:18px}
+.doc code{background:var(--b50);padding:1px 6px;border-radius:6px;font-size:13px}
+.legal{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin:18px 0 0;font-size:13px}.legal a{color:var(--mute);text-decoration:underline}

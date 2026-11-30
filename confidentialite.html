@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Politique de confidentialité — Planning de Noémie</title>
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top"><div><small>PLANNING DE NOÉMIE</small><h1>Confidentialité ✦</h1></div></header>
+<main class="doc">
+  <section class="card">
+    <p class="mute">Dernière mise à jour : 30 novembre 2026</p>
+    <h2>Qui es-tu et que fait ce site ?</h2>
+    <p>« Planning de Noémie » (<b>planity.noemie.gala-iut-lille.fr</b>) est un petit outil <b>privé, non commercial</b> qui permet à des proches de réserver des créneaux dans l’emploi du temps de Noémie. L’accès se fait uniquement sur invitation : les comptes sont créés par Noémie. Le site est exploité à titre personnel par Noémie, responsable du traitement des données.</p>
+
+    <h2>Les données que nous utilisons</h2>
+    <ul>
+      <li><b>Compte :</b> prénom, adresse email, mot de passe (stocké chiffré par le service d’authentification, jamais lisible), rôle (admin ou invité·e) et couleur d’affichage.</li>
+      <li><b>Réservations :</b> date, heure, titre et petit mot que tu écris, et leur statut (en attente, confirmé, refusé, annulé).</li>
+      <li><b>Notifications (si tu les actives) :</b> un identifiant technique propre à ton navigateur ou téléphone, uniquement pour t’envoyer des notifications.</li>
+      <li><b>Google Agenda (si tu le connectes) :</b> voir la section ci-dessous.</li>
+    </ul>
+    <p>Nous n’utilisons <b>aucun cookie publicitaire, aucun outil de mesure d’audience et aucun traceur</b>. Ton navigateur conserve seulement ta session de connexion, nécessaire au fonctionnement du site.</p>
+
+    <h2>Pourquoi ces données ?</h2>
+    <p>Uniquement pour faire fonctionner l’appli : t’identifier, afficher les disponibilités, enregistrer et valider les demandes de créneaux, te notifier, et (si tu le demandes) ajouter les rendez-vous à ton Google Agenda. Elles ne sont <b>ni vendues, ni louées, ni utilisées à des fins publicitaires</b>.</p>
+
+    <h2>Connexion à Google Agenda</h2>
+    <p>La connexion est <b>facultative</b>. Si tu la fais, l’appli demande l’autorisation « Afficher et modifier les événements de tous tes agendas » (<code>calendar.events</code>) afin de :</p>
+    <ul>
+      <li><b>créer, modifier et supprimer dans ton agenda les seuls événements qu’elle a elle-même créés</b> pour tes rendez-vous du planning ;</li>
+      <li>ne <b>pas lire, copier ni modifier</b> tes autres événements.</li>
+    </ul>
+    <p>Le jeton d’accès fourni par Google est conservé <b>uniquement côté serveur</b>, dans une base protégée, jamais dans ton navigateur ni dans le code du site. Tu peux le retirer à tout moment : bouton « Déconnecter Google Agenda » dans l’onglet Compte (le jeton est alors supprimé), ou depuis <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>. Les événements déjà ajoutés restent dans ton agenda tant que tu ne les supprimes pas.</p>
+    <p>L’utilisation par l’application des informations reçues des API Google respecte la <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">politique relative aux données utilisateur des services d’API Google</a>, y compris les exigences d’<b>utilisation limitée</b> (« Limited Use »). Les données Google ne sont utilisées que pour la fonctionnalité décrite ici, ne sont transférées à aucun tiers, et ne servent ni à la publicité ni à entraîner des modèles d’IA.</p>
+
+    <h2>Qui y a accès ?</h2>
+    <ul>
+      <li><b>Les administrateurs du site</b> (Noémie et les personnes qu’elle désigne) voient les comptes et toutes les réservations.</li>
+      <li><b>Toi</b> : tu ne vois que tes propres réservations. Les autres créneaux apparaissent seulement comme « occupé », sans nom ni détail.</li>
+    </ul>
+
+    <h2>Prestataires techniques</h2>
+    <p>Pour fonctionner, le site s’appuie sur : <b>Supabase</b> (base de données, authentification et fonctions serveur), <b>GitHub Pages</b> (hébergement des pages du site) et, si tu connectes ton agenda, <b>Google</b>. Ils traitent les données pour notre compte, dans le seul but de faire tourner le service.</p>
+
+    <h2>Combien de temps ?</h2>
+    <p>Les données sont conservées tant que ton compte existe. À la suppression du compte, tes données personnelles et réservations sont effacées, ainsi que le jeton Google s’il existe.</p>
+
+    <h2>Sécurité</h2>
+    <p>Connexion chiffrée (HTTPS), règles d’accès strictes au niveau de la base de données (chacun ne peut lire que ce qui le concerne), jetons Google gardés côté serveur. Aucun système n’est infaillible, mais nous limitons les données au strict nécessaire.</p>
+
+    <h2>Tes droits</h2>
+    <p>Tu peux demander à tout moment l’<b>accès</b>, la <b>correction</b> ou la <b>suppression</b> de tes données, ou t’opposer à leur traitement, en le demandant directement à Noémie, responsable du site. Tu peux aussi saisir la CNIL (<a href="https://www.cnil.fr" rel="noopener">cnil.fr</a>) si tu estimes que tes droits ne sont pas respectés.</p>
+
+    <h2>Modifications</h2>
+    <p>Cette page peut évoluer ; la date de mise à jour en haut fait foi. Voir aussi les <a href="conditions.html">conditions d’utilisation</a>.</p>
+    <p><a class="btn alt" href="./">← Retour au planning</a></p>
+  </section>
+</main>
+</body>
+</html>

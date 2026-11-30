@@ -84,21 +84,21 @@ function render() {
 
 function loginView() {
   if (S.mustSetPw) return `<div class="login"><div class="logo">✦</div><h1>Bienvenue !</h1><p class="mute">Choisis ton mot de passe pour accéder au planning.</p>
-    <form data-f="setpw" class="card stack"><label>Mot de passe<input name="pw" type="password" minlength="8" required autocomplete="new-password" placeholder="8 caractères minimum"></label><button class="btn">Valider</button></form></div>`;
+    <form data-f="setpw" class="card stack"><label>Mot de passe<input name="pw" type="password" minlength="8" required autocomplete="new-password" placeholder="8 caractères minimum"></label><button class="btn">Valider</button></form><p class="legal"><a href="confidentialite.html">Confidentialité</a><a href="conditions.html">Conditions d’utilisation</a></p></div>`;
   if (isDemo) return `<div class="login"><div class="logo">✦</div><h1>Planning de Noémie</h1>
     <p class="mute">Mode démo : les données sont fictives et restent dans ton navigateur.</p>
     <div class="card stack"><b>Entrer en tant que…</b>
       <button class="btn" data-a="demo" data-v="noemie">Noémie (admin)</button>
       <button class="btn alt" data-a="demo" data-v="moi">Moi (admin)</button>
       <button class="btn alt" data-a="demo" data-v="lea">Léa (pote)</button>
-      <button class="btn alt" data-a="demo" data-v="hugo">Hugo (pote)</button></div></div>`;
+      <button class="btn alt" data-a="demo" data-v="hugo">Hugo (pote)</button></div><p class="legal"><a href="confidentialite.html">Confidentialité</a><a href="conditions.html">Conditions d’utilisation</a></p></div>`;
   const forgot = S.loginMode === 'forgot';
   return `<div class="login"><div class="logo">✦</div><h1>Planning de Noémie</h1><p class="mute">${forgot ? 'On t’envoie un lien par email.' : 'Connecte-toi pour réserver un créneau.'}</p>
     <form data-f="${forgot ? 'forgot' : 'login'}" class="card stack">
       <label>${forgot ? 'Email' : 'Email ou identifiant'}<input name="email" type="${forgot ? 'email' : 'text'}" inputmode="email" autocapitalize="none" required autocomplete="username"></label>
       ${forgot ? '' : '<label>Mot de passe<input name="pw" type="password" required autocomplete="current-password"></label>'}
       <button class="btn">${forgot ? 'Envoyer le lien' : 'Se connecter'}</button>
-      <button type="button" class="link" data-a="loginmode" data-v="${forgot ? 'login' : 'forgot'}">${forgot ? '← Retour' : 'Mot de passe oublié / première connexion ?'}</button></form></div>`;
+      <button type="button" class="link" data-a="loginmode" data-v="${forgot ? 'login' : 'forgot'}">${forgot ? '← Retour' : 'Mot de passe oublié / première connexion ?'}</button></form><p class="legal"><a href="confidentialite.html">Confidentialité</a><a href="conditions.html">Conditions d’utilisation</a></p></div>`;
 }
 
 /* ---- Planning ---- */
@@ -161,7 +161,7 @@ function sheetView() {
     <label>Un petit mot (optionnel)<textarea name="note" rows="2" maxlength="300"></textarea></label>
     <p class="err" id="sheeterr"></p>
     <button class="btn">${admin ? 'Enregistrer' : 'Envoyer la demande'}</button>
-    ${admin ? '' : '<p class="mute center">Noémie recevra une notification et validera ta demande.</p>'}</form></div>`;
+    ${admin ? '' : '<p class="mute center">Noémie recevra une notification et validera ta demande.</p>'}</form><p class="legal"><a href="confidentialite.html">Confidentialité</a><a href="conditions.html">Conditions d’utilisation</a></p></div>`;
 }
 function openSheet(day, start, end) {
   const d = parseYmd(day);
@@ -245,7 +245,7 @@ function accountView() {
   ${S.isAdmin ? `<section class="card"><h2>🔔 Notifications</h2><p class="mute">Reçois une notif à chaque nouvelle demande. Sur iPhone : ajoute d’abord le site à l’écran d’accueil (Partager › Sur l’écran d’accueil).</p>
     ${pushOk ? '<button class="btn" data-a="push">Activer les notifications</button>' : '<p class="mute">Non supporté par ce navigateur.</p>'}</section>` : ''}
   ${isDemo ? '' : `<section class="card"><h2>Mot de passe</h2><form data-f="changepw" class="stack"><input name="pw" type="password" minlength="8" placeholder="Nouveau mot de passe" required autocomplete="new-password"><button class="btn alt">Changer</button></form></section>`}
-  <button class="btn alt full" data-a="logout">Se déconnecter</button>${isDemo ? '<button class="link center" data-a="resetdemo">Réinitialiser la démo</button>' : ''}`;
+  <button class="btn alt full" data-a="logout">Se déconnecter</button><p class="legal" style="margin-top:22px"><a href="confidentialite.html">Confidentialité</a><a href="conditions.html">Conditions d’utilisation</a></p>${isDemo ? '<button class="link center" data-a="resetdemo">Réinitialiser la démo</button>' : ''}`;
 }
 
 /* ---------------------------------------------------------------- actions */
