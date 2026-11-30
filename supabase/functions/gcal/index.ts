@@ -87,17 +87,26 @@ function eventBody(b: Booking, ownerName: string, forAdmin: boolean) {
 async function gfetch(token: string, url: string, init: RequestInit = {}) {
   return await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 }
-async function upsert(token: string, b: Booking, body: ReturnType<typeof eventBody>) {
+type Result = { action: string; status: number; error?: string };
+async function check(action: string, r: Response): Promise<Result> {
+  if (r.ok || r.status === 404 || r.status === 410) return { action, status: r.status };
+  const error = (await r.text()).slice(0, 400);
+  console.error("gcal", action, r.status, error);
+  return { action, status: r.status, error };
+}
+async function upsert(token: string, b: Booking, body: ReturnType<typeof eventBody>): Promise<Result> {
   const id = evId(b.id);
   const r = await gfetch(token, API, { method: "POST", body: JSON.stringify({ id, ...body }) });
-  if (r.status === 409) await gfetch(token, `${API}/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+  if (r.status === 409) return check("update", await gfetch(token, `${API}/${id}`, { method: "PATCH", body: JSON.stringify(body) }));
+  return check("create", r);
 }
-async function remove(token: string, b: Booking) {
-  await gfetch(token, `${API}/${evId(b.id)}`, { method: "DELETE" });
+async function remove(token: string, b: Booking): Promise<Result> {
+  return check("delete", await gfetch(token, `${API}/${evId(b.id)}`, { method: "DELETE" }));
 }
 
 /** Qui doit voir ce RDV dans son agenda ? Les admins (tout) + la personne concernée (RDV confirmé seulement). */
-async function syncBooking(b: Booking) {
+async function syncBooking(b: Booking): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
   const { data: profs } = await sb.from("profiles").select("id, role, full_name").eq("google_connected", true);
   const { data: owner } = await sb.from("profiles").select("full_name").eq("id", b.user_id).single();
   const active = b.status === "pending" || b.status === "confirmed";
@@ -106,11 +115,12 @@ async function syncBooking(b: Booking) {
     const isOwner = p.id === b.user_id;
     if (!isAdmin && !isOwner) continue;
     const token = await accessToken(p.id);
-    if (!token) continue;
+    if (!token) { out.push({ user: p.full_name, action: "token", status: 0, error: "jeton Google invalide ou révoqué" }); continue; }
     const visible = active && (isAdmin || (b.status === "confirmed" && b.kind === "booking"));
-    if (visible) await upsert(token, b, eventBody(b, owner?.full_name ?? "", isAdmin));
-    else await remove(token, b);
+    const res = visible ? await upsert(token, b, eventBody(b, owner?.full_name ?? "", isAdmin)) : await remove(token, b);
+    out.push({ user: p.full_name, ...res });
   }
+  return out;
 }
 
 /** À la connexion : on envoie les RDV à venir déjà existants. */
@@ -153,8 +163,10 @@ Deno.serve(async (req) => {
   // Webhook de la base
   if (body.action === "sync") {
     if (req.headers.get("x-webhook-secret") !== Deno.env.get("WEBHOOK_SECRET")) return new Response("Interdit", { status: 403 });
-    try { if (body.record) await syncBooking(body.record as Booking); } catch (e) { console.error("sync", e); }
-    return new Response("ok");
+    try {
+      const results = body.record ? await syncBooking(body.record as Booking) : [];
+      return json({ ok: true, results });
+    } catch (e) { console.error("sync", e); return json({ ok: false, error: String(e) }); }
   }
 
   // Actions de l'utilisateur connecté

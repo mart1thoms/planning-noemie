@@ -148,28 +148,104 @@ function timeline(d) {
 }
 
 /* ---- Réservation (feuille modale) ---- */
-function sheetView() {
-  const sh = S.sheet, admin = S.isAdmin;
-  return `<div class="overlay" data-a="closesheet"><form class="sheet" data-f="booking" onclick="event.stopPropagation()">
-    <div class="between"><h2>${admin ? 'Ajouter au planning' : 'Réserver un créneau'}</h2><button type="button" class="icon" data-a="closesheet">✕</button></div>
-    ${admin ? `<label>Type<select name="kind"><option value="booking">RDV pour un·e pote</option><option value="block">Blocage perso (indisponible)</option></select></label>
-      <label>Pote<select name="user">${S.profiles.map((p) => `<option value="${p.id}">${esc(p.full_name)}</option>`).join('')}</select></label>` : ''}
-    <label>Jour<input type="date" name="day" value="${sh.day}" required></label>
-    <div class="two"><label>Début<input type="time" name="start" step="900" value="${sh.start}" required></label>
-      <label>Fin<input type="time" name="end" step="900" value="${sh.end}" required></label></div>
-    <label>${admin ? 'Titre' : 'Pour quoi ?'}<input name="title" maxlength="80" placeholder="${admin ? 'Ex. Café, Dentiste…' : 'Ex. Café, aide, sortie…'}"></label>
-    <label>Un petit mot (optionnel)<textarea name="note" rows="2" maxlength="300"></textarea></label>
+const DURS = [30, 60, 90, 120, 180];
+const SUGGEST = ['☕ Café', '📞 Appel', '🤝 Coup de main', '🍽️ Resto', '🎬 Sortie', '📚 Révisions'];
+const range = (a, b, step = 15) => { const r = []; for (let t = a; t <= b; t += step) r.push(t); return r; };
+const fmtDur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? pad(m % 60) : ''}`);
+
+function startOptions(sh) {
+  if (S.isAdmin) return range(H0 * 60, 23 * 60 + 45);
+  return freeGaps(parseYmd(sh.day)).flatMap(([s, e]) => range(Math.ceil(s / 15) * 15, e - 15));
+}
+function maxEnd(sh) {
+  if (S.isAdmin) return 1440;
+  const g = freeGaps(parseYmd(sh.day)).find(([a, b]) => sh.start >= a && sh.start < b);
+  return g ? g[1] : sh.start + 15;
+}
+/** Remet début/fin dans des valeurs cohérentes (début autorisé, fin = début + durée dans la limite du créneau libre). */
+function fit(sh) {
+  const opts = startOptions(sh);
+  if (opts.length && !opts.includes(sh.start)) sh.start = opts.find((t) => t >= sh.start) ?? opts[0];
+  sh.end = Math.min(Math.max(sh.start + (sh.dur || 60), sh.start + 15), Math.max(maxEnd(sh), sh.start + 15));
+}
+function retarget(sh) { // après un changement de jour : on se cale sur le premier créneau libre
+  const g = freeGaps(parseYmd(sh.day))[0];
+  if (g) sh.start = g[0];
+  fit(sh);
+}
+function check(sh) {
+  const d = parseYmd(sh.day), s = sh.start, e = sh.end;
+  if (e <= s) return { ok: false, msg: 'La fin doit être après le début.' };
+  if (dayEvents(d).some((ev) => { const [a, b] = span(ev); return a < e && b > s; })) return { ok: false, msg: 'Ce créneau chevauche un autre RDV.' };
+  const inWindow = windowsFor(d, S.rules, S.exc).some(([ws, we]) => ws <= s && we >= e);
+  if (!S.isAdmin) {
+    if (atMin(d, s) < new Date()) return { ok: false, msg: 'Ce créneau est déjà passé.' };
+    if (!inWindow) return { ok: false, msg: 'Ce créneau n’est pas dans les dispos de Noémie.' };
+  } else if (!inWindow) return { ok: true, warn: true, msg: 'Hors des dispos habituelles (autorisé pour toi).' };
+  return { ok: true, msg: 'Créneau disponible' };
+}
+
+function miniBar(sh, c) {
+  const d = parseYmd(sh.day), a = H0 * 60, w = (H1 - H0) * 60;
+  const pc = (m) => Math.max(0, Math.min(100, ((m - a) / w) * 100));
+  const seg = (s, e, cls) => `<i class="${cls}" style="left:${pc(s)}%;width:${Math.max(pc(e) - pc(s), 1)}%"></i>`;
+  const wins = windowsFor(d, S.rules, S.exc).map(([s, e]) => seg(s, e, 'mb-win')).join('');
+  const busy = dayEvents(d).map((ev) => seg(...span(ev), 'mb-busy')).join('');
+  const labels = [8, 12, 16, 20].map((h) => `<span style="left:${pc(h * 60)}%">${h}h</span>`).join('');
+  return `<div class="minibar"><div class="mb">${wins}${busy}${seg(sh.start, sh.end, 'mb-sel ' + (c.ok ? 'ok' : 'ko'))}</div><div class="mbl">${labels}</div></div>`;
+}
+
+function sheetView(still) {
+  const sh = S.sheet, admin = S.isAdmin, d = parseYmd(sh.day), c = check(sh), gaps = freeGaps(d);
+  const sOpts = startOptions(sh), mx = Math.max(maxEnd(sh), sh.start + 15);
+  const eOpts = range(sh.start + 15, Math.min(mx, 1440));
+  if (!eOpts.includes(sh.end)) eOpts.push(sh.end), eOpts.sort((x, y) => x - y);
+  const sSel = sOpts.includes(sh.start) ? sOpts : [sh.start, ...sOpts];
+  const chip = (cls, attrs, label, on) => `<button type="button" class="${cls}${on ? ' on' : ''}" ${attrs}>${label}</button>`;
+  return `<div class="overlay${still ? ' still' : ''}" data-a="closesheet"><form class="sheet" data-f="booking">
+    <div class="between"><h2>${admin ? 'Ajouter au planning' : 'Réserver un créneau'}</h2><button type="button" class="icon" data-a="closesheet" aria-label="Fermer">✕</button></div>
+
+    ${admin ? `<div class="seg">${chip('', 'data-a="sheetkind" data-v="booking"', '👤 RDV avec quelqu’un', sh.kind === 'booking')}${chip('', 'data-a="sheetkind" data-v="block"', '⛔ Je suis indispo', sh.kind === 'block')}</div>
+      ${sh.kind === 'booking' ? `<div class="pchips">${S.profiles.map((p) => `<button type="button" class="pchip${p.id === sh.user ? ' on' : ''}" style="--c:${esc(p.color)}" data-a="sheetuser" data-v="${p.id}"><span class="av sm">${esc(p.full_name[0] || '?')}</span>${esc(p.full_name)}</button>`).join('')}</div>` : ''}` : ''}
+
+    <div class="daynav"><button type="button" class="icon" data-a="sheetday" data-v="-1" aria-label="Jour précédent">‹</button>
+      <label class="dayin"><span class="cap">${esc(fmtDay(d))}</span><input type="date" name="day" value="${sh.day}" min="${ymd(admin ? addDays(today(), -365) : today())}" required></label>
+      <button type="button" class="icon" data-a="sheetday" data-v="1" aria-label="Jour suivant">›</button></div>
+
+    <div class="gaps tight">${gaps.length ? gaps.map(([s, e]) => chip('gap', `data-a="sheetgap" data-s="${s}" data-e="${e}"`, `${hm(s)}–${hm(e)}`, sh.start >= s && sh.end <= e)).join('') : `<p class="mute">${d < today() ? 'Jour passé.' : 'Aucun créneau libre ce jour-là.'}</p>`}</div>
+
+    ${miniBar(sh, c)}
+
+    <div class="two"><label>Début<select name="start">${sSel.map((t) => `<option value="${t}"${t === sh.start ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>
+      <label>Fin<select name="end">${eOpts.map((t) => `<option value="${t}"${t === sh.end ? ' selected' : ''}>${hm(t % 1440 === 0 ? 0 : t)}</option>`).join('')}</select></label></div>
+    <div class="durs">${DURS.filter((m) => sh.start + m <= mx).map((m) => chip('dur', `data-a="sheetdur" data-v="${m}"`, fmtDur(m), sh.end - sh.start === m)).join('')}</div>
+
+    <div class="summary ${c.ok ? (c.warn ? 'warn' : 'ok') : 'ko'}"><b>${hm(sh.start)} → ${hm(sh.end % 1440 === 0 ? 0 : sh.end)} · ${fmtDur(Math.max(sh.end - sh.start, 0))}</b><span>${c.ok ? (c.warn ? '⚠️' : '✅') : '⛔'} ${esc(c.msg)}</span></div>
+
+    <label>${admin ? (sh.kind === 'block' ? 'Motif' : 'Titre') : 'Pour quoi ?'}<input name="title" maxlength="80" value="${esc(sh.title)}" placeholder="${admin ? 'Ex. Café, Dentiste…' : 'Ex. Café, aide, sortie…'}" autocomplete="off"></label>
+    ${sh.kind === 'booking' ? `<div class="sugs">${SUGGEST.map((t) => `<button type="button" class="sug" data-a="sheettitle" data-v="${esc(t)}">${t}</button>`).join('')}</div>` : ''}
+    <label>Un petit mot (optionnel)<textarea name="note" rows="2" maxlength="300">${esc(sh.note)}</textarea></label>
     <p class="err" id="sheeterr"></p>
-    <button class="btn">${admin ? 'Enregistrer' : 'Envoyer la demande'}</button>
-    ${admin ? '' : '<p class="mute center">Noémie recevra une notification et validera ta demande.</p>'}</form><p class="legal"><a href="confidentialite.html">Confidentialité</a><a href="conditions.html">Conditions d’utilisation</a></p></div>`;
+    <button class="btn"${c.ok ? '' : ' disabled'}>${admin ? 'Enregistrer' : 'Envoyer la demande'}</button>
+    ${admin ? '' : '<p class="mute center small">Noémie recevra une notification et validera ta demande.</p>'}</form></div>`;
+}
+function refreshSheet() {
+  const o = app.querySelector('.overlay');
+  if (!o) return render();
+  const top = o.querySelector('.sheet')?.scrollTop || 0;
+  o.outerHTML = sheetView(true);
+  const n = app.querySelector('.sheet');
+  if (n) n.scrollTop = top;
 }
 function openSheet(day, start, end) {
   const d = parseYmd(day);
-  if (start == null) {
-    const g = freeGaps(d)[0];
-    [start, end] = g ? [g[0], Math.min(g[0] + 60, g[1])] : [14 * 60, 15 * 60];
-  }
-  S.sheet = { day, start: hm(start), end: hm(end >= 1440 ? 1439 : end) };
+  const friend = S.profiles.find((p) => p.role !== 'admin') || S.profile;
+  const sh = { day, kind: 'booking', user: friend.id, title: '', note: '', dur: 60, start, end };
+  if (start == null) { const g = freeGaps(d)[0]; sh.start = g ? g[0] : 14 * 60; sh.end = sh.start + 60; }
+  else sh.dur = Math.max(end - start, 15);
+  S.sheet = sh;
+  fit(sh);
+  if (start != null) { sh.end = Math.min(Math.max(end, sh.start + 15), Math.max(maxEnd(sh), sh.start + 15)); sh.dur = sh.end - sh.start; }
   render();
 }
 
@@ -302,6 +378,12 @@ const actions = {
   nav: (v) => { S.weekOffset = v === '0' ? 0 : S.weekOffset + Number(v); render(); },
   sel: (v) => { S.sel = v; render(); },
   newbk: () => openSheet(S.sel),
+  sheetday: (v) => { const sh = S.sheet; sh.day = ymd(addDays(parseYmd(sh.day), +v)); retarget(sh); refreshSheet(); },
+  sheetgap: (_, el) => { const sh = S.sheet, s0 = +el.dataset.s, e0 = +el.dataset.e; sh.start = Math.ceil(s0 / 15) * 15; sh.end = Math.min(sh.start + (sh.dur || 60), e0); sh.dur = sh.end - sh.start; refreshSheet(); },
+  sheetdur: (v) => { const sh = S.sheet; sh.dur = +v; fit(sh); refreshSheet(); },
+  sheetkind: (v) => { S.sheet.kind = v; refreshSheet(); },
+  sheetuser: (v) => { S.sheet.user = v; refreshSheet(); },
+  sheettitle: (v) => { const sh = S.sheet; sh.title = v.replace(/^\S+\s/, ''); refreshSheet(); },
   gap: (_, el) => { const s = +el.dataset.s, e = +el.dataset.e; openSheet(S.sel, s, Math.min(s + 60, e)); },
   closesheet: () => { S.sheet = null; render(); },
   demo: async (v) => { await S.api.signIn(v); await enter(); },
@@ -362,30 +444,38 @@ const forms = {
     run(() => S.api.addException({ day: f.day.value, kind: f.kind.value, start_time: part ? f.start.value : null, end_time: part ? f.end.value : null, note: f.note.value || null }));
   },
   invite: (f) => run(async () => { await S.api.invite(f.email.value.trim(), f.name.value.trim()); f.reset(); }, 'Invitation envoyée ✉️'),
-  async booking(f) {
-    const err = document.getElementById('sheeterr'), admin = S.isAdmin, d = parseYmd(f.day.value);
-    const s = toMin(f.start.value), e = toMin(f.end.value);
-    const bad = (m) => (err.textContent = m);
-    if (e <= s) return bad('La fin doit être après le début.');
-    if (!admin) {
-      if (!windowsFor(d, S.rules, S.exc).some(([ws, we]) => ws <= s && we >= e)) return bad('Ce créneau est en dehors des disponibilités de Noémie.');
-      if (atMin(d, s) < new Date()) return bad('Ce créneau est déjà passé.');
-    }
-    if (dayEvents(d).some((ev) => { const [a, b] = span(ev); return a < e && b > s; })) return bad('Ce créneau est déjà pris.');
-    const kind = admin ? f.kind.value : 'booking';
+  async booking() {
+    const sh = S.sheet, admin = S.isAdmin, c = check(sh), err = document.getElementById('sheeterr');
+    if (!c.ok) { err.textContent = c.msg; return; }
+    const d = parseYmd(sh.day), kind = admin ? sh.kind : 'booking';
     const body = {
-      user_id: admin ? (kind === 'block' ? S.profile.id : f.user.value) : S.profile.id, kind,
-      title: f.title.value.trim() || null, note: f.note.value.trim() || null,
-      start_at: atMin(d, s).toISOString(), end_at: atMin(d, e).toISOString(), status: admin ? 'confirmed' : 'pending',
+      user_id: admin ? (kind === 'block' ? S.profile.id : sh.user) : S.profile.id, kind,
+      title: (sh.title || '').trim() || null, note: (sh.note || '').trim() || null,
+      start_at: atMin(d, sh.start).toISOString(), end_at: atMin(d, sh.end).toISOString(), status: admin ? 'confirmed' : 'pending',
     };
     try {
       await S.api.createBooking(body);
-      S.sheet = null; S.sel = f.day.value; S.tab = 'planning';
+      S.sheet = null; S.sel = sh.day; S.tab = 'planning';
       toast(admin ? 'Ajouté ✅' : 'Demande envoyée ✅ Noémie va la valider.');
       await loadAll(); render();
-    } catch (x) { bad(x.message); }
+    } catch (x) { err.textContent = x.message; }
   },
 };
+app.addEventListener('change', (ev) => {
+  const t = ev.target, sh = S.sheet;
+  if (!sh || !t.closest || !t.closest('.sheet')) return;
+  if (t.name === 'day' && t.value) { sh.day = t.value; retarget(sh); }
+  else if (t.name === 'start') { sh.start = +t.value; fit(sh); }
+  else if (t.name === 'end') { sh.end = +t.value; sh.dur = sh.end - sh.start; }
+  else return;
+  refreshSheet();
+});
+app.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (!S.sheet || !t.closest || !t.closest('.sheet')) return;
+  if (t.name === 'title') S.sheet.title = t.value;
+  if (t.name === 'note') S.sheet.note = t.value;
+});
 app.addEventListener('submit', (ev) => {
   const f = ev.target, name = f.dataset.f;
   if (!forms[name]) return;
