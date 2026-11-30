@@ -226,10 +226,14 @@ function accountView() {
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   return `<section class="card"><h2>${esc(S.profile.full_name)}</h2><p class="mute">${esc(S.profile.email || '')}</p></section>
   <section class="card"><h2>📆 Google Agenda</h2>
-    ${url ? `<p class="mute">Abonne ton Google Agenda à ton planning : les RDV s’y ajoutent et se mettent à jour automatiquement (Google actualise toutes les quelques heures).</p>
-      <a class="btn" href="${esc('https://calendar.google.com/calendar/r?cid=' + web)}" target="_blank" rel="noopener">➕ Ajouter à Google Agenda</a>
-      <p class="mute small"><b>Sur iPhone</b>, pour les voir aussi dans l’app Calendrier : Réglages › Calendrier › Comptes › Ajouter un compte › Google, puis active « Calendrier ».</p>`
-      : '<p class="mute">Disponible une fois l’appli connectée à Supabase.</p>'}</section>
+    ${isDemo ? '<p class="mute">Disponible une fois l’appli connectée à Supabase.</p>'
+    : S.profile.google_connected ? `<p><span class="st confirmed">✅ Connecté</span></p>
+      <p class="mute">Tes RDV ${S.isAdmin ? '(demandes en attente comprises) ' : 'confirmés '}arrivent dans ton Google Agenda en quelques secondes, et sont mis à jour ou supprimés automatiquement.</p>
+      <p class="mute small">Sur iPhone, pour les voir dans l’app Calendrier : Réglages › Calendrier › Comptes › Ajouter un compte › Google, puis active « Calendrier ».</p>
+      <button class="btn alt" data-a="gcaloff">Déconnecter Google Agenda</button>`
+    : `<p class="mute">Connecte ton Google Agenda une seule fois : chaque RDV ${S.isAdmin ? '' : 'confirmé '}y est ajouté automatiquement, en quelques secondes.</p>
+      <button class="btn" data-a="gcalon">🔗 Connecter Google Agenda</button>
+      <p class="mute small">Une page Google s’ouvre pour autoriser l’accès à tes événements. Tu peux le retirer à tout moment.</p>`}</section>
   <section class="card"><h2>🍎 Agenda Apple</h2>
     ${url ? `<p class="mute">Ajoute tes RDV à l’app Calendrier de ton iPhone en un geste. Ils se mettent ensuite à jour tout seuls.</p>
       <a class="btn" href="${esc(web)}">📲 S’abonner dans Calendrier</a>
@@ -283,6 +287,11 @@ function gcalUrl(b) {
 }
 
 const actions = {
+  gcalon: async () => { try { location.href = await S.api.gcalStart(); } catch (e) { toast(e.message, true); } },
+  gcaloff: async () => {
+    if (!confirm('Déconnecter Google Agenda ? Les RDV déjà ajoutés restent dans ton agenda.')) return;
+    try { await S.api.gcalDisconnect(); S.profile = await S.api.getProfile(); render(); toast('Google Agenda déconnecté'); } catch (e) { toast(e.message, true); }
+  },
   ics: (v) => { const b = S.bookings.find((x) => x.id === v); if (b) downloadIcs([b], 'rdv.ics'); },
   icsall: () => {
     const list = S.bookings.filter((b) => isActive(b) && b.end_at >= new Date().toISOString());
@@ -393,6 +402,12 @@ async function boot() {
     if (!S.mustSetPw && (await S.api.getSession())) await enter();
     else { await new Promise((r) => setTimeout(r, S.mustSetPw ? 600 : 0)); render(); }
   } catch (e) { console.error(e); render(); }
+  const g = new URLSearchParams(location.search).get('gcal');
+  if (g) {
+    history.replaceState(null, '', location.pathname);
+    if (S.profile) { S.tab = 'account'; render(); }
+    setTimeout(() => toast(g === 'ok' ? 'Google Agenda connecté ✅' : g === 'denied' ? 'Connexion Google annulée.' : 'La connexion Google a échoué. Réessaie.', g !== 'ok'), 400);
+  }
   setInterval(refresh, 60000);
   document.addEventListener('visibilitychange', () => !document.hidden && refresh());
   if ('serviceWorker' in navigator) {

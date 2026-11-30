@@ -42,6 +42,17 @@ async function supaApi() {
       if (data?.error) throw new Error(data.error);
       return data;
     },
+    async gcalStart() {
+      const { data, error } = await sb.functions.invoke('gcal', { body: { action: 'start' } });
+      if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
+      if (data?.error) throw new Error(data.error);
+      return data.url;
+    },
+    async gcalDisconnect() {
+      const { data, error } = await sb.functions.invoke('gcal', { body: { action: 'disconnect' } });
+      if (error) throw new Error(error.message);
+      if (data?.error) throw new Error(data.error);
+    },
     listRules: () => q(sb.from('availability_rules').select('*').order('weekday').order('start_time')),
     addRule: (r) => q(sb.from('availability_rules').insert(r)),
     delRule: (id) => q(sb.from('availability_rules').delete().eq('id', id)),
@@ -123,6 +134,8 @@ function demoApi() {
       db.profiles.push({ id: 'u' + n++ + Date.now(), full_name: full_name || email.split('@')[0], email, role: 'friend', color: COLORS[db.profiles.length % COLORS.length], ical_token: 't' + Date.now() });
       save(db);
     },
+    async gcalStart() { throw new Error('Google Agenda n’est pas disponible en mode démo.'); },
+    async gcalDisconnect() {},
     async listRules() { return load().rules; },
     async addRule(r) { const db = load(); db.rules.push({ ...r, id: n++ + Date.now() }); save(db); },
     async delRule(id) { const db = load(); db.rules = db.rules.filter((r) => r.id !== id); save(db); },

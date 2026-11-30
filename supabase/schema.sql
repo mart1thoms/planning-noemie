@@ -200,3 +200,14 @@ grant usage on schema public to service_role;   -- utilisé par les fonctions se
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 grant execute on all functions in schema public to service_role;
+
+-- ---------- Google Agenda (synchro automatique) ----------
+alter table public.profiles add column if not exists google_connected boolean not null default false;
+create table if not exists public.google_connections (
+  user_id       uuid primary key references public.profiles(id) on delete cascade,
+  refresh_token text not null,
+  connected_at  timestamptz not null default now()
+);
+alter table public.google_connections enable row level security;  -- aucune règle : réservé au serveur
+revoke all on public.google_connections from anon, authenticated;
+grant all on public.google_connections to service_role;

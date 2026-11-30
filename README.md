@@ -67,6 +67,16 @@ Dans `js/config.js`, renseigne `SUPABASE_URL`, `SUPABASE_ANON_KEY` (Project Sett
 - **Agenda Apple** : onglet *Compte* › « S'abonner dans Calendrier ». Admins : tous les RDV (« ⏳ À valider » pour les demandes en attente). Potes : leurs propres RDV. Apple rafraîchit l'abonnement toutes les 15 min à quelques heures selon l'iPhone.
 - **Notifications sur iPhone** : ouvrir le site dans Safari › Partager › *Sur l'écran d'accueil*, puis ouvrir l'appli › *Compte* › *Activer les notifications* (iOS 16.4 minimum).
 
+## Google Agenda (synchro automatique)
+
+Chaque RDV confirmé est écrit dans le Google Agenda de la personne concernée (admins : tous les RDV, demandes en attente comprises) en quelques secondes, et supprimé en cas d'annulation. L'autorisation se fait une fois, dans un onglet du navigateur (Compte › Connecter Google Agenda). Le jeton Google reste côté serveur (table `google_connections`, inaccessible depuis le site).
+
+1. Console Google Cloud : créer un projet, activer **Google Calendar API**, configurer l'écran de consentement (Externe), puis créer un **ID client OAuth « Application Web »** avec l'URI de redirection `https://<projet>.supabase.co/functions/v1/gcal/callback`.
+2. Secrets Supabase (Project Settings › Edge Functions › Secrets) : `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (+ `GCAL_STATE_SECRET`, aléatoire).
+3. `supabase functions deploy gcal --no-verify-jwt`, puis le déclencheur `notify_booking` de la base appelle `notify` et `gcal` à chaque changement de RDV.
+
+En mode « Test » de Google, l'autorisation expire au bout de 7 jours : passer l'appli en « Production » (écran de consentement) pour éviter de se reconnecter chaque semaine.
+
 ## Sécurité
 
 Les règles d'accès sont dans la base (RLS) : un·e pote ne peut lire que ses propres réservations, ne peut créer que des demandes « en attente » dans les dispos, et seuls les admins modifient dispos, comptes et statuts. Un trigger SQL refuse aussi les chevauchements. La clé `anon` dans `config.js` peut être publique ; ne mets **jamais** la clé `service_role` dans le site.
