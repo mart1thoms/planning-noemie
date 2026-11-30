@@ -177,7 +177,7 @@ function openSheet(day, start, end) {
 const bookingCard = (b, actions) => `<div class="bk" style="--c:${esc(b.kind === 'block' ? '#0b1f4d' : b.color || PALETTE[0])}">
   <div class="bkmain"><b>${esc(b.kind === 'block' ? b.title || 'Indisponible' : (S.isAdmin ? b.name + ' · ' : '') + (b.title || 'RDV'))}</b>
     <span>${esc(fmtRange(b))}</span>${b.note ? `<em>« ${esc(b.note)} »</em>` : ''}</div>
-  <div class="bkside"><span class="st ${b.status}">${STATUS[b.status]}</span>${actions || ''}${isActive(b) && b.end_at >= new Date().toISOString() ? `<button class="link" data-a="ics" data-v="${b.id}">📆 Ajouter à mon calendrier</button>` : ''}</div></div>`;
+  <div class="bkside"><span class="st ${b.status}">${STATUS[b.status]}</span>${actions || ''}${isActive(b) && b.end_at >= new Date().toISOString() ? `<a class="link" href="${esc(gcalUrl(b))}" target="_blank" rel="noopener">📆 Google Agenda</a><button class="link" data-a="ics" data-v="${b.id}">🍎 Apple / fichier</button>` : ''}</div></div>`;
 
 function requestsView() {
   const now = new Date().toISOString(), list = S.bookings;
@@ -225,7 +225,12 @@ function accountView() {
   const web = url ? url.replace(/^https?:/, 'webcal:') : '';
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   return `<section class="card"><h2>${esc(S.profile.full_name)}</h2><p class="mute">${esc(S.profile.email || '')}</p></section>
-  <section class="card"><h2>📆 Agenda Apple</h2>
+  <section class="card"><h2>📆 Google Agenda</h2>
+    ${url ? `<p class="mute">Abonne ton Google Agenda à ton planning : les RDV s’y ajoutent et se mettent à jour automatiquement (Google actualise toutes les quelques heures).</p>
+      <a class="btn" href="${esc('https://calendar.google.com/calendar/r?cid=' + web)}" target="_blank" rel="noopener">➕ Ajouter à Google Agenda</a>
+      <p class="mute small"><b>Sur iPhone</b>, pour les voir aussi dans l’app Calendrier : Réglages › Calendrier › Comptes › Ajouter un compte › Google, puis active « Calendrier ».</p>`
+      : '<p class="mute">Disponible une fois l’appli connectée à Supabase.</p>'}</section>
+  <section class="card"><h2>🍎 Agenda Apple</h2>
     ${url ? `<p class="mute">Ajoute tes RDV à l’app Calendrier de ton iPhone en un geste. Ils se mettent ensuite à jour tout seuls.</p>
       <a class="btn" href="${esc(web)}">📲 S’abonner dans Calendrier</a>
       <button class="btn alt" data-a="copy" data-v="${esc(web)}">Copier le lien d’abonnement</button>
@@ -268,6 +273,13 @@ function downloadIcs(list, filename) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
+const gcalDate = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+function gcalUrl(b) {
+  const label = b.kind === 'block' ? b.title || 'Indisponible' : (S.isAdmin ? `${b.name} · ` : 'Noémie · ') + (b.title || 'RDV');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: (b.status === 'pending' ? '⏳ À valider · ' : '') + label, dates: `${gcalDate(b.start_at)}/${gcalDate(b.end_at)}`, details: b.note || '' });
+  return `https://calendar.google.com/calendar/render?${q}`;
 }
 
 const actions = {
