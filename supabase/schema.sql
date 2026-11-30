@@ -187,3 +187,12 @@ insert into public.availability_rules (weekday, start_time, end_time)
 select * from (values (1,'14:00'::time,'18:00'::time),(2,'10:00','12:00'),(2,'14:00','19:00'),
                       (3,'09:00','13:00'),(4,'14:00','18:00'),(6,'10:00','16:00')) v
 where not exists (select 1 from public.availability_rules);
+
+-- ---------- Droits d'accès (nécessaires pour les projets Supabase récents) ----------
+-- La sécurité réelle est assurée par les règles RLS ci-dessus.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles, public.availability_rules,
+  public.availability_exceptions, public.bookings, public.push_subscriptions to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.busy_slots(timestamptz, timestamptz) to authenticated;
