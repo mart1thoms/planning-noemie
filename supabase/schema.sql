@@ -263,3 +263,23 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function public.set_my_address(text) from public, anon;
 grant execute on function public.set_my_address(text) to authenticated;
+
+-- ---------- Couleurs : palette Google Agenda ----------
+-- Nouveaux comptes : couleurs alternées parmi celles de Google Agenda
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  palette text[] := array['#039be5','#3f51b5','#7986cb','#33b679','#0b8043','#8e24aa','#e67c73','#d50000','#f4511e','#f6bf26'];
+  n int;
+begin
+  select count(*) into n from public.profiles;
+  insert into public.profiles (id, email, full_name, color)
+  values (new.id, new.email,
+          coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email,'@',1)),
+          palette[1 + (n % array_length(palette,1))]);
+  return new;
+end $$;
+-- Comptes existants : ancienne teinte -> couleur Google équivalente
+update public.profiles set color = case color
+  when '#1d4ed8' then '#3f51b5' when '#0ea5e9' then '#039be5' when '#6366f1' then '#7986cb' when '#0891b2' then '#33b679'
+  when '#3b82f6' then '#039be5' when '#4338ca' then '#8e24aa' when '#38bdf8' then '#7986cb' when '#0369a1' then '#0b8043' else color end;

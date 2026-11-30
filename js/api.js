@@ -84,7 +84,7 @@ async function supaApi() {
    ====================================================================== */
 function demoApi() {
   const KEY = 'planning-demo-db-v1';
-  const COLORS = ['#1d4ed8', '#0ea5e9', '#6366f1', '#0891b2', '#3b82f6', '#4338ca', '#38bdf8', '#0369a1'];
+  const COLORS = ['#3f51b5', '#039be5', '#7986cb', '#33b679', '#e67c73', '#8e24aa', '#f4511e', '#0b8043'];
   let n = 1000;
   const at = (dayOffset, h, m = 0) => atMin(addDays(new Date(), dayOffset), h * 60 + m).toISOString();
   const seed = () => ({

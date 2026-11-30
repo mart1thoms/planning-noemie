@@ -1,7 +1,9 @@
 import { createApi, isDemo } from './api.js';
 import { esc, ymd, parseYmd, addDays, mondayOf, hm, toMin, minOf, atMin, windowsFor, subtract, fmtDay, fmtRange, DAYS, pad } from './util.js';
 
-const PALETTE = ['#1d4ed8', '#0ea5e9', '#6366f1', '#0891b2', '#3b82f6', '#4338ca', '#38bdf8', '#0369a1'];
+// Les couleurs sont celles de Google Agenda (seules disponibles pour les événements) : ce qu'on choisit ici est ce qu'on voit dans l'agenda.
+const PALETTE = ['#039be5', '#3f51b5', '#7986cb', '#33b679', '#0b8043', '#8e24aa', '#e67c73', '#d50000', '#f4511e', '#f6bf26'];
+const COLOR_NAMES = { '#039be5': 'Paon', '#3f51b5': 'Myrtille', '#7986cb': 'Lavande', '#33b679': 'Sauge', '#0b8043': 'Basilic', '#8e24aa': 'Raisin', '#e67c73': 'Flamant', '#d50000': 'Tomate', '#f4511e': 'Mandarine', '#f6bf26': 'Banane' };
 const H0 = 7, H1 = 22, PX = 48; // frise horaire : 7h → 22h, 48 px / heure
 const STATUS = { pending: 'En attente', confirmed: 'Confirmé', declined: 'Refusé', cancelled: 'Annulé' };
 const isActive = (b) => b.status === 'pending' || b.status === 'confirmed';
@@ -442,7 +444,7 @@ function friendsView() {
     <div class="grow"><b>${esc(p.emoji ? p.emoji + ' ' : '')}${esc(p.full_name)}</b><small>${esc(p.email || '')} · ${p.role === 'admin' ? 'admin' : 'pote'}</small>
       <small class="addr">📍 ${esc(p.address || 'pas d’adresse')} <button class="link" data-a="paddr" data-v="${p.id}">${p.address ? 'Modifier' : 'Ajouter'}</button></small>
       <div class="swatches emo">${[''].concat(PEOPLE_EMOJIS).map((e) => `<button data-a="pemoji" data-id="${p.id}" data-v="${e}" class="${e === (p.emoji || '') ? 'on' : ''}" aria-label="Emoji">${e || '∅'}</button>`).join('')}<button data-a="pemoji" data-id="${p.id}" data-v="__custom" aria-label="Autre emoji">✏️</button></div>
-      <div class="swatches">${PALETTE.map((c) => `<button data-a="color" data-id="${p.id}" data-v="${c}" class="${c === p.color ? 'on' : ''}" style="--c:${c}" aria-label="Couleur"></button>`).join('')}</div></div>
+      <div class="swatches">${PALETTE.map((c) => `<button data-a="color" data-id="${p.id}" data-v="${c}" class="${c === p.color ? 'on' : ''}" style="--c:${c}" aria-label="${COLOR_NAMES[c]}" title="${COLOR_NAMES[c]}"></button>`).join('')}</div></div>
     <div class="col">${p.id !== S.profile.id ? `<button class="link" data-a="role" data-v="${p.id}" data-r="${p.role === 'admin' ? 'friend' : 'admin'}">${p.role === 'admin' ? 'Retirer admin' : 'Passer admin'}</button>` : ''}
       <button class="link" data-a="email" data-v="${p.id}" data-e="${esc(p.email || '')}">Modifier l’email</button></div></div>`).join('')}</section>`;
 }
