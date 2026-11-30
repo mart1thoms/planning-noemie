@@ -85,7 +85,7 @@ function demoApi() {
       .map(([weekday, start_time, end_time], i) => ({ id: i + 1, weekday, start_time, end_time })),
     exc: [
       { id: 1, day: ymd(addDays(new Date(), 9)), kind: 'closed', start_time: null, end_time: null, note: 'Week-end en famille' },
-      { id: 2, day: ymd(addDays(new Date(), 5)), kind: 'open', start_time: '10:00', end_time: '13:00', note: 'Dispo exceptionnelle' },
+      { id: 2, day: ymd(addDays(new Date(), 5)), kind: 'open', start_time: '10:00', end_time: '13:00', note: 'Dispo en plus' },
     ],
     bookings: [
       { id: 'b1', user_id: 'lea', kind: 'booking', title: 'Café + point projet', note: '', start_at: at(1, 14), end_at: at(1, 15), status: 'confirmed' },

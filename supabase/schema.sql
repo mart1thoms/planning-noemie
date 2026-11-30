@@ -39,7 +39,7 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- ---------- Disponibilités ----------
+-- ---------- Disponibilités (la personne est dispo sur des plages, pas « ouverte/fermée ») ----------
 create table if not exists public.availability_rules (   -- plages récurrentes
   id         bigint generated always as identity primary key,
   weekday    smallint not null check (weekday between 1 and 7),  -- 1 = lundi … 7 = dimanche
@@ -47,7 +47,7 @@ create table if not exists public.availability_rules (   -- plages récurrentes
   end_time   time not null check (end_time > start_time)
 );
 
-create table if not exists public.availability_exceptions (   -- exceptions ponctuelles
+create table if not exists public.availability_exceptions (   -- cas particuliers : 'closed' = pas dispo, 'open' = dispo en plus
   id         bigint generated always as identity primary key,
   day        date not null,
   kind       text not null check (kind in ('open','closed')),

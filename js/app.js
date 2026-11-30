@@ -197,15 +197,15 @@ function requestsView() {
 /* ---- Dispos (admin) ---- */
 function availView() {
   const opt = (sel) => Array.from({ length: 7 }, (_, i) => `<option value="${i + 1}" ${i + 1 === sel ? 'selected' : ''}>${DAYS[i + 1]}</option>`).join('');
-  return `<section class="card"><h2>Semaine type</h2><p class="mute">Les créneaux que tes potes peuvent réserver, chaque semaine.</p>
+  return `<section class="card"><h2>Mes dispos habituelles</h2><p class="mute">Les moments où tes potes peuvent te proposer un créneau, chaque semaine.</p>
     ${[1, 2, 3, 4, 5, 6, 7].map((d) => { const rs = S.rules.filter((r) => r.weekday === d); return `<div class="rule"><b>${DAYS[d]}</b><div>${rs.map((r) => `<span class="tag">${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}<button data-a="delrule" data-v="${r.id}" aria-label="Supprimer">✕</button></span>`).join('') || '<span class="mute">—</span>'}</div></div>`; }).join('')}
     <form data-f="rule" class="row wrap"><select name="weekday">${opt(1)}</select><input type="time" name="start" value="14:00" required><input type="time" name="end" value="18:00" required><button class="btn small">Ajouter</button></form></section>
-  <section class="card"><h2>Exceptions</h2><p class="mute">Un jour fermé, ou une ouverture exceptionnelle.</p>
+  <section class="card"><h2>Cas particuliers</h2><p class="mute">Un jour ou un moment où tu n’es pas dispo, ou une dispo en plus.</p>
     ${S.exc.map((x) => `<div class="rule"><b>${esc(parseYmd(x.day).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}</b>
-      <div><span class="tag ${x.kind}">${x.kind === 'closed' ? 'Fermé' : 'Ouvert'} ${x.start_time ? x.start_time.slice(0, 5) + '–' + x.end_time.slice(0, 5) : 'toute la journée'}${x.note ? ' · ' + esc(x.note) : ''}<button data-a="delexc" data-v="${x.id}" aria-label="Supprimer">✕</button></span></div></div>`).join('') || '<p class="mute">Aucune exception.</p>'}
-    <form data-f="exc" class="stack"><div class="row wrap"><input type="date" name="day" required><select name="kind"><option value="closed">Fermé</option><option value="open">Ouvert en plus</option></select></div>
-      <div class="row wrap"><input type="time" name="start" aria-label="Début"><input type="time" name="end" aria-label="Fin"><input name="note" placeholder="Note (optionnel)"></div>
-      <p class="mute">Sans horaires, « Fermé » bloque toute la journée.</p><button class="btn small">Ajouter l’exception</button></form></section>`;
+      <div><span class="tag ${x.kind}">${x.kind === 'closed' ? 'Pas dispo' : 'Dispo en plus'} ${x.start_time ? x.start_time.slice(0, 5) + '–' + x.end_time.slice(0, 5) : 'toute la journée'}${x.note ? ' · ' + esc(x.note) : ''}<button data-a="delexc" data-v="${x.id}" aria-label="Supprimer">✕</button></span></div></div>`).join('') || '<p class="mute">Rien de particulier de prévu.</p>'}
+    <form data-f="exc" class="stack"><div class="row wrap"><input type="date" name="day" required><select name="kind"><option value="closed">Pas dispo</option><option value="open">Dispo en plus</option></select></div>
+      <div class="row wrap"><input type="time" name="start" aria-label="Début"><input type="time" name="end" aria-label="Fin"><input name="note" placeholder="Motif (optionnel)"></div>
+      <p class="mute">Sans horaires, « Pas dispo » vaut pour toute la journée.</p><button class="btn small">Ajouter</button></form></section>`;
 }
 
 /* ---- Potes (admin) ---- */
@@ -309,7 +309,7 @@ const forms = {
   exc: (f) => {
     const part = f.start.value && f.end.value;
     if ((f.start.value || f.end.value) && !part) return toast('Renseigne début et fin, ou aucun des deux.', true);
-    if (f.kind.value === 'open' && !part) return toast('Une ouverture exceptionnelle a besoin d’horaires.', true);
+    if (f.kind.value === 'open' && !part) return toast('Pour une dispo en plus, indique les horaires.', true);
     run(() => S.api.addException({ day: f.day.value, kind: f.kind.value, start_time: part ? f.start.value : null, end_time: part ? f.end.value : null, note: f.note.value || null }));
   },
   invite: (f) => run(async () => { await S.api.invite(f.email.value.trim(), f.name.value.trim()); f.reset(); }, 'Invitation envoyée ✉️'),
