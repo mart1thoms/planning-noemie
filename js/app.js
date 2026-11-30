@@ -4,7 +4,7 @@ import { esc, ymd, parseYmd, addDays, mondayOf, hm, toMin, minOf, atMin, windows
 // Les couleurs sont celles de Google Agenda (seules disponibles pour les événements) : ce qu'on choisit ici est ce qu'on voit dans l'agenda.
 const PALETTE = ['#039be5', '#3f51b5', '#7986cb', '#33b679', '#0b8043', '#8e24aa', '#e67c73', '#d50000', '#f4511e', '#f6bf26'];
 const COLOR_NAMES = { '#039be5': 'Paon', '#3f51b5': 'Myrtille', '#7986cb': 'Lavande', '#33b679': 'Sauge', '#0b8043': 'Basilic', '#8e24aa': 'Raisin', '#e67c73': 'Flamant', '#d50000': 'Tomate', '#f4511e': 'Mandarine', '#f6bf26': 'Banane' };
-const H0 = 7, H1 = 22, PX = 48; // frise horaire : 7h → 22h, 48 px / heure
+const H0 = 7, H1 = 22, PX = 48; // frise horaire par défaut : 7h → 22h (48 px / heure), étendue si un RDV ou une dispo dépasse
 const STATUS = { pending: 'En attente', confirmed: 'Confirmé', declined: 'Refusé', cancelled: 'Annulé' };
 const isActive = (b) => b.status === 'pending' || b.status === 'confirmed';
 
@@ -54,6 +54,15 @@ function dayEvents(d) {
   const mine = S.bookings.filter((b) => isActive(b) && hit(b));
   const others = S.busy.filter(hit).map((b) => ({ ...b, other: true }));
   return [...mine, ...others].sort((a, b) => a.start_at.localeCompare(b.start_at));
+}
+/** Heures affichées sur la frise d'un jour : 7h–22h au minimum, élargies pour contenir RDV, dispos et sélection. */
+function dayBounds(d, extra = []) {
+  let a = H0 * 60, z = H1 * 60;
+  const grow = (s, e) => { if (e > s) { a = Math.min(a, s); z = Math.max(z, e); } };
+  for (const e of dayEvents(d)) grow(...span(e, d));
+  for (const [s, e] of windowsFor(d, S.rules, S.exc)) grow(s, e);
+  for (const [s, e] of extra) grow(s, e);
+  return [Math.floor(a / 60), Math.min(24, Math.ceil(z / 60))];
 }
 function freeGaps(d) {
   if (d < today()) return [];
@@ -266,9 +275,10 @@ function planningView() {
 }
 
 function timeline(d) {
-  const ds = ymd(d), wins = windowsFor(d, S.rules, S.exc), top = (m) => ((m - H0 * 60) * PX) / 60;
-  const clamp = ([s, e]) => [Math.max(s, H0 * 60), Math.min(e, H1 * 60)];
-  const hours = Array.from({ length: H1 - H0 + 1 }, (_, i) => `<span style="top:${i * PX}px">${pad(H0 + i)}h</span>`).join('');
+  const [h0, h1] = dayBounds(d);
+  const ds = ymd(d), wins = windowsFor(d, S.rules, S.exc), top = (m) => ((m - h0 * 60) * PX) / 60;
+  const clamp = ([s, e]) => [Math.max(s, h0 * 60), Math.min(e, h1 * 60)];
+  const hours = Array.from({ length: h1 - h0 + 1 }, (_, i) => `<span style="top:${i * PX}px">${pad((h0 + i) % 24)}h</span>`).join('');
   const bands = wins.map(clamp).filter(([s, e]) => e > s).map(([s, e]) => `<div class="band" style="top:${top(s)}px;height:${top(e) - top(s)}px"><small>Dispo</small></div>`).join('');
   const evs = dayEvents(d).map((e) => {
     const [s, en] = clamp(span(e, d)); if (en <= s) return '';
@@ -277,9 +287,9 @@ function timeline(d) {
     const label = bkLabel(e);
     return `<div class="ev ${e.status === 'pending' ? 'pend' : ''}" style="${st}" data-a="evt" data-v="${e.id}"><b>${esc(label)}</b><small>${hm(span(e, d)[0])}–${hm(span(e, d)[1])}${new Date(e.end_at) > addDays(d, 1) ? ' → lendemain' : ''}${e.status === 'pending' ? ' · en attente' : ''}</small></div>`;
   }).join('');
-  const now = ds === ymd(new Date()) && minOf(new Date()) >= H0 * 60 && minOf(new Date()) <= H1 * 60 ? `<div class="now" style="top:${top(minOf(new Date()))}px"></div>` : '';
-  return `<div class="tlwrap"><div class="hours" style="height:${(H1 - H0) * PX}px">${hours}</div>
-    <div class="tl" data-a="tl" style="height:${(H1 - H0) * PX}px">${bands}${evs}${now}</div></div>`;
+  const now = ds === ymd(new Date()) && minOf(new Date()) >= h0 * 60 && minOf(new Date()) <= h1 * 60 ? `<div class="now" style="top:${top(minOf(new Date()))}px"></div>` : '';
+  return `<div class="tlwrap"><div class="hours" style="height:${(h1 - h0) * PX}px">${hours}</div>
+    <div class="tl" data-a="tl" data-h0="${h0}" style="height:${(h1 - h0) * PX}px">${bands}${evs}${now}</div></div>`;
 }
 
 /* ---- Réservation (feuille modale) ---- */
@@ -335,12 +345,13 @@ function check(sh) {
 }
 
 function miniBar(sh, c) {
-  const d = parseYmd(sh.day), a = H0 * 60, w = (H1 - H0) * 60;
+  const d = parseYmd(sh.day), [b0, b1] = dayBounds(d, [[sh.start, Math.min(sh.end, 1440)]]), a = b0 * 60, w = (b1 - b0) * 60;
   const pc = (m) => Math.max(0, Math.min(100, ((m - a) / w) * 100));
   const seg = (s, e, cls) => `<i class="${cls}" style="left:${pc(s)}%;width:${Math.max(pc(e) - pc(s), 1)}%"></i>`;
   const wins = windowsFor(d, S.rules, S.exc).map(([s, e]) => seg(s, e, 'mb-win')).join('');
   const busy = dayEvents(d).map((ev) => seg(...span(ev, d), 'mb-busy')).join('');
-  const labels = [8, 12, 16, 20].map((h) => `<span style="left:${pc(h * 60)}%">${h}h</span>`).join('');
+  const step = b1 - b0 > 16 ? 6 : 4;
+  const labels = range(Math.ceil(b0 / step) * step, b1, step).map((h) => `<span style="left:${pc(h * 60)}%">${h % 24}h</span>`).join('');
   return `<div class="minibar"><div class="mb">${wins}${busy}${seg(sh.start, Math.min(sh.end, 1440), 'mb-sel ' + (c.ok ? 'ok' : 'ko'))}</div><div class="mbl">${labels}</div></div>`;
 }
 
@@ -621,7 +632,7 @@ const actions = {
   tl: (_, el, ev) => {
     if (ev.target.closest('.ev') && !ev.target.closest('.busy')) return;
     const y = ev.clientY - el.getBoundingClientRect().top, d = parseYmd(S.sel);
-    const m = Math.round((((y / PX) * 60 + H0 * 60) - 15) / 30) * 30;
+    const m = Math.round((((y / PX) * 60 + (+el.dataset.h0) * 60) - 15) / 30) * 30;
     const g = freeGaps(d).find(([s, e]) => m + 15 > s && m < e);
     if (g) openSheet(S.sel, Math.max(m, g[0]), Math.min(Math.max(m, g[0]) + 60, g[1]));
     else if (S.isAdmin) openSheet(S.sel, m, m + 60);
